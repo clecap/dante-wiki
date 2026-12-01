@@ -2,12 +2,52 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="refresh" content="0;url=wiki-dir/index.php">
-  <title>Redirecting...</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DanteWiki</title>
+  <style>
+    body   { font-family: sans-serif; margin: 2em; line-height: 1.5; }
+    li     { margin: 0.3em 0; }
+    #status { margin-top: 1.5em; color: #555; }
+  </style>
 </head>
-<body> 
+<body>
+
+<h1>DanteWiki</h1>
+
+<ul>
+  <li><a href="wiki-dir/index.php">wiki-dir</a></li>
+  <li><a href="wiki-dir-private/index.php">wiki-dir-private</a></li>
+  <li><a href="wiki-dir-stage/index.php">wiki-dir-stage</a></li>
+  <li><a href="debug-assets/phpinfo.php">Debug assets (phpinfo)</a></li>
+</ul>
+
+<p id="status"></p>
+
 <script>
-    window.location.href = "wiki-dir/index.php";
-  </script>
+// If no link is clicked within DELAY seconds, we redirect to TARGET. Clicking a link cancels the redirect.
+
+const TARGET   = "wiki-dir/index.php";
+const DELAY    = 5;                // seconds before redirecting
+
+const status = document.getElementById("status");
+let remaining = DELAY;
+let cancelled = false;
+
+function tick() {
+  if (cancelled) { return; }
+  if (remaining <= 0) { window.location.href = TARGET; return; }
+  status.textContent = "Redirecting to wiki-dir in " + remaining + " seconds.";
+  remaining--;
+  setTimeout(tick, 1000);
+}
+
+document.querySelectorAll("a").forEach(a => a.addEventListener("click", () => {
+  cancelled = true;
+  status.textContent = "";
+}));
+
+tick();
+</script>
+
 </body>
 </html>

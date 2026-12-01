@@ -61,6 +61,9 @@ else
   printf "  DONE (disabling ldap)\n"
 fi
 
+### Generate the Apache password file /etc/apache2/.htdigest (debug user and, if enabled, APACHE_AUTH_USER)
+setApacheAuthentication
+
 ### Enable PASSWORDS
 if [ "$APACHE_USE_PASSWORD" = "true" ]; then
   printf "   ENABLING APACHE Passwords...\n"

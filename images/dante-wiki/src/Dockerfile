@@ -750,23 +750,18 @@ RUN  \
          "${TOP_PATH}/SECURITY" "${TOP_PATH}/UPGRADE" "${TOP_PATH}"/RELEASE-NOTES-1.* "${TOP_PATH}/docs/mw-docs"
 
 
-
-
-###### TODO: note: the target name is hardcoded wiki-dir. Make more felxible??
-
-ARG WIKI_COUNT=2
-
-
-##
-## COPY LAYER: Produce the required number of instances of (cleanly separated) Wikis
-##
+# ARG cannot hold a bash array, so it is a space-separated string, turned into a bash array in the RUN 
+# Element 0 is the wiki built above (TARGET without leading slash); every further element gets a copy of it
+ARG TARGET_ARRAY="wiki-dir wiki-dir-private wiki-dir-stage"
 
 RUN set -eu; \
-  i=2; \
-  while [ "$i" -le "$WIKI_COUNT" ]; do \
-    cp -a /var/www/html/wiki-dir "/var/www/html/wiki-dir$i"; \
-    i=$((i + 1)); \
-  done
+    read -ra TARGET_ARRAY <<< "${TARGET_ARRAY}"; \
+    for I in "${!TARGET_ARRAY[@]}"; do \
+      if [ "${I}" -eq 0 ]; then continue; fi; \
+      cp -a "/var/www/html/${TARGET_ARRAY[0]}" "/var/www/html/${TARGET_ARRAY[$I]}"; \
+    done
+
+
 
 
 ##  TODO: we should switch to produciton mode from dev mode soon after the start - in which wikis?? in all wikis? wo do this earlier 

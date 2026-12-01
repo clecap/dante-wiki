@@ -69,7 +69,7 @@ services:
       dante-network:
         aliases: 
           - dante.local
-    command: "prepare-database.sh install-webserver-certificate.sh  init.sh  restore-from-database.sh set-user-preferences.sh run-apache.sh"
+    command: "prepare-database.sh   init.sh  restore-from-database.sh set-user-preferences.sh run-apache.sh"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost"]
       interval: 30s
@@ -99,7 +99,6 @@ services:
           - dante.local
     command: >-
       prepare-database.sh
-      install-webserver-certificate.sh
       init.sh
       restore-from-database.sh
       set-user-preferences.sh

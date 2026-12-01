@@ -12,6 +12,12 @@
 # TRANS  Parameter 2:  How to transport to the backup place.  Values:   rsync  or  ssh_stream  or aws-s3       (or aws_stream, github_stream and more)
 # FREQ   Parameter 3:  Identifies time stamp and kind of the dump. Eg: week-10  day-2024-07-28  or similar
 
+
+
+
+######## TODO:    TODO: this is only a one-wiki script which we should not use before including the arrays
+
+
 MODE="$1"
 TRANS="$2"
 FREQ="$3"

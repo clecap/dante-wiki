@@ -60,39 +60,41 @@ bannerGreen()
 
 
 
+### TODO: deprecating this
+#
+#installInitialFromGit()
+#{
+#  local PREFIX="https://raw.githubusercontent.com/clecap/dante-wiki-contents/master/assets/initial-contents/"
+#  local url=${PREFIX}$1.xml.gz
+#  printf "${GREEN}*** Checking in contents from $url ...${RESET}"
+#  
+#  curl -L $url | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --namespaces '8'
+#  curl -L $url | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --namespaces '10'
+#  curl -L $url | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --uploads
+#  printf "\n${GREEN}COMPLETED${RESET}\n\n"
+#}
 
+### TODO: deprecating this
+#downloadInitialGitToLocal()
+#{
+#  local PREFIX="https://raw.githubusercontent.com/clecap/dante-wiki-contents/master/assets/initial-contents/"
+#  local url=${PREFIX}$1.xml.gz
+#  printf "${GREEN}*** Checking in contents from $url to /tmp ...${RESET}"
+#  curl -L $url --output /tmp/${url}
+#  printf "\n${GREEN}COMPLETED${RESET}\n\n"
+#}
 
-installInitialFromGit()
-{
-  local PREFIX="https://raw.githubusercontent.com/clecap/dante-wiki-contents/master/assets/initial-contents/"
-  local url=${PREFIX}$1.xml.gz
-  printf "${GREEN}*** Checking in contents from $url ...${RESET}"
-  
-  curl -L $url | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --namespaces '8'
-  curl -L $url | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --namespaces '10'
-  curl -L $url | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --uploads
-  printf "\n${GREEN}COMPLETED${RESET}\n\n"
-}
-
-downloadInitialGitToLocal()
-{
-  local PREFIX="https://raw.githubusercontent.com/clecap/dante-wiki-contents/master/assets/initial-contents/"
-  local url=${PREFIX}$1.xml.gz
-  printf "${GREEN}*** Checking in contents from $url to /tmp ...${RESET}"
-  curl -L $url --output /tmp/${url}
-  printf "\n${GREEN}COMPLETED${RESET}\n\n"
-}
-
-installInitialFromLocal()
-{
-  local PREFIX="/tmp/"
-  local url=${PREFIX}$1.xml.gz
-  printf "${GREEN}*** Checking in contents from $file ...${RESET}"
-  cat $file | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --namespaces '8'
-  cat $file | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --namespaces '10'
-  cat $file | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --uploads
-  printf "\n${GREEN}COMPLETED${RESET}\n\n"
-}
+### TODO: deprecating this
+#installInitialFromLocal()
+#{
+#  local PREFIX="/tmp/"
+#  local url=${PREFIX}$1.xml.gz
+#  printf "${GREEN}*** Checking in contents from $file ...${RESET}"
+#  cat $file | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --namespaces '8'
+#  cat $file | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --namespaces '10'
+#  cat $file | gunzip -c | php ${MOUNT}${TARGET}/maintenance/importDump.php --uploads
+#  printf "\n${GREEN}COMPLETED${RESET}\n\n"
+#}
 
 
 # print $1 as a PHP single-quoted string literal: escape \ and ' so that any value (e.g. a password) is safe
@@ -125,7 +127,7 @@ loadSecrets()
     # refuse to continue with empty database credentials
     ##### TODO: add such checks for the other user and password variables as well 
     local VAR
-    for VAR in MY_DB_HOST MY_DB_NAME MY_DB_USER MY_DB_PASS MY_DB_I_USER MY_DB_I_PASS; do
+    for VAR in MY_DB_USER MY_DB_PASS MY_DB_I_USER MY_DB_I_PASS; do
       [ -n "${!VAR}" ] || { printf "${ERROR}*** common-defs.sh:loadSecrets: ${VAR} is empty or not set in configuration - EXITING${RESET}\n"; exit 1; }
     done
   else
@@ -135,9 +137,40 @@ loadSecrets()
 }
 
 
+#
+#
+#
+install_key_and_certificate()
+{
+  local APACHE_SERVER_KEY=$1
+  local APACHE_SERVER_CRT=$2
 
+  local APACHE_SERVER_KEY_LENGTH="${#APACHE_SERVER_KEY}"
+  local APACHE_SERVER_CRT_LENGTH="${#APACHE_SERVER_CRT}"
 
-
+  printf "  APACHE_SERVER_KEY_LENGTH IS ${APACHE_SERVER_KEY_LENGTH}\n"
+  printf "  APACHE_SERVER_CRT_LENGTH IS ${APACHE_SERVER_CRT_LENGTH}\n"
+    if [ "$APACHE_SERVER_KEY_LENGTH" -gt 20 -a "$APACHE_SERVER_CRT_LENGTH" -gt 20 ]; then
+      printf "*** install_key_and_certificate: Found certificate and key strings using them\n"
+      # never print the private key into the log, only its sha256 hash (identifies the key without revealing it)
+      printf "***KEY SHA256 IS: %s\n" "$(printf '%s' "${APACHE_SERVER_KEY}" | sha256sum | cut -d' ' -f1)"
+      printf "***CRT IS: ${APACHE_SERVER_CRT}\n"
+        sudo rm -f /etc/ssl/apache2/server.crt
+        sudo rm -f /etc/ssl/apache2/server.key
+        echo "${APACHE_SERVER_KEY}" > /tmp/server.key
+        echo "${APACHE_SERVER_CRT}" > /tmp/server.crt
+        sudo mv /tmp/server.key /etc/ssl/apache2/server.key
+        sudo mv /tmp/server.crt /etc/ssl/apache2/server.crt
+        sudo chmod 600 /etc/ssl/apache2/server.key
+        sudo chmod 644 /etc/ssl/apache2/server.crt
+      printf "DONE using secret strings\n"
+      return 0     # TRUE
+    else
+     printf "*** install-webserver-certificate: No reasonable strings found which are suitable as key/certificate\n"
+      return 1 # FALSE
+    fi
+  printf "Exiting install_key_and_certificate "
+}
 
 
 
@@ -263,6 +296,44 @@ check_dbserver_has_database() {
   else
     printf "   check_dbserver_has_database: database ${DB_NAME} not found on ${MY_DB_HOST}\n"
     return 1      # false
+  fi
+}
+
+
+# check if database $2 on database server $1 has a table named page
+# returns 0 (true)  if the table exists
+#         1 (false) if the database exists but has no table page
+#         2 (false) if the database does not exist
+#         3 (false) on any other error (server unreachable, wrong password, unexpected output)
+# assumes MYSQL_PWD contains the root password
+check_database_has_page_table() {
+  local MY_DB_HOST="$1"
+  local DB_NAME="$2"
+  local OUTPUT
+  local DB_COUNT
+  local TABLE_COUNT
+
+  # one query delivers both counts, separated by a tab; the if prevents an ERR trap of the caller from firing
+  if ! OUTPUT=$(mysql -h "${MY_DB_HOST}" -u root --skip-ssl -N -s -e \
+    "SELECT (SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name  = $(sqlQuote "${DB_NAME}")),
+            (SELECT COUNT(*) FROM information_schema.tables   WHERE table_schema = $(sqlQuote "${DB_NAME}") AND table_name = 'page');" 2>&1); then
+    printf "${ERROR}   check_database_has_page_table: query on ${MY_DB_HOST} failed: ${OUTPUT}${RESET}\n"
+    return 3      # false, other error
+  fi
+
+  read -r DB_COUNT TABLE_COUNT <<< "${OUTPUT}"
+  if [ "${DB_COUNT}" = "0" ]; then
+    printf "   check_database_has_page_table: database ${DB_NAME} does not exist on ${MY_DB_HOST}\n"
+    return 2      # false, no database
+  elif [ "${DB_COUNT}" = "1" ] && [ "${TABLE_COUNT}" = "1" ]; then
+    printf "   check_database_has_page_table: database ${DB_NAME} on ${MY_DB_HOST} has a table page\n"
+    return 0      # true
+  elif [ "${DB_COUNT}" = "1" ] && [ "${TABLE_COUNT}" = "0" ]; then
+    printf "   check_database_has_page_table: database ${DB_NAME} on ${MY_DB_HOST} exists but has no table page\n"
+    return 1      # false, no table page
+  else
+    printf "${ERROR}   check_database_has_page_table: unexpected output from ${MY_DB_HOST}: ${OUTPUT}${RESET}\n"
+    return 3      # false, other error
   fi
 }
 
@@ -515,6 +586,9 @@ if echo "$OUTPUT" | grep -i -q "ERROR"; then
 }
 
 
+### TODO: prints values into the log which might include passwords - which not always is perfect
+#         altough in our security model we assume that the suer has access to the docker container
+#         still we consider this!!
 # assumes MYSQL_PWD contains the root password
 setUserPreference()
 {
@@ -526,12 +600,12 @@ setUserPreference()
 
 
   printf "** Setting preference ${PREFERENCE_NAME} to value ${PREFERENCE_VALUE} in ${MY_DB_NAME} for user ${USER_NAME}\n"
-  local OUTPUT=$(mysql -h ${MY_DB_HOST} -u root $MY_DB_NAME  --skip-ssl 2>&1 <<EOF
+  local OUTPUT=$(mysql -h "${MY_DB_HOST}" -u root "${MY_DB_NAME}"  --skip-ssl 2>&1 <<EOF
     INSERT INTO user_properties (up_user, up_property, up_value)
-    SELECT user_id, '$PREFERENCE_NAME', '$PREFERENCE_VALUE' 
-    FROM user 
-    WHERE user_name='$USER_NAME'
-    ON DUPLICATE KEY UPDATE up_value='$PREFERENCE_VALUE';
+    SELECT user_id, $(sqlQuote "${PREFERENCE_NAME}"), $(sqlQuote "${PREFERENCE_VALUE}")
+    FROM user
+    WHERE user_name=$(sqlQuote "${USER_NAME}")
+    ON DUPLICATE KEY UPDATE up_value=$(sqlQuote "${PREFERENCE_VALUE}");
 EOF
   )
 if echo "$OUTPUT" | grep -i -q "ERROR"; then
@@ -541,6 +615,52 @@ if echo "$OUTPUT" | grep -i -q "ERROR"; then
     printf "${GREEN}** DONE setting preference ${PREFERENCE_NAME} to value ${PREFERENCE_VALUE} in ${MY_DB_NAME} for user ${USER_NAME}${RESET}\n"
   fi
 }
+
+
+# read preference $4 of user $3 in database $2 on database server $1
+# prints the value (and nothing else) on stdout, so use it as   VALUE=$(getUserPreference ...)
+# all messages go to stderr; the value itself is not logged since preferences may contain passwords
+# returns 0 (true)  if the preference is set (the value may be the empty string)
+#         1 (false) if the preference is not set for this user (or the user does not exist)
+#         2 (false) on any other error (server unreachable, wrong password, missing table)
+# assumes MYSQL_PWD contains the root password
+getUserPreference()
+{
+  local MY_DB_HOST="$1"
+  local MY_DB_NAME="$2"
+  local USER_NAME="$3"
+  local PREFERENCE_NAME="$4"
+  local OUTPUT
+
+  # the prefix x distinguishes an empty value (output x) from a missing row (no output)
+  # -r prevents mysql from escaping newlines, tabs and backslashes in the value
+  # the if prevents an ERR trap of the caller from firing
+  if ! OUTPUT=$(mysql -h "${MY_DB_HOST}" -u root "${MY_DB_NAME}" --skip-ssl -N -s -r -e \
+    "SELECT CONCAT('x', up.up_value) FROM user_properties up JOIN user u ON u.user_id = up.up_user
+     WHERE u.user_name = $(sqlQuote "${USER_NAME}") AND up.up_property = $(sqlQuote "${PREFERENCE_NAME}");" 2>&1); then
+    printf "${ERROR}** getUserPreference: error while reading preference ${PREFERENCE_NAME} in ${MY_DB_NAME} for user ${USER_NAME}: ${OUTPUT}${RESET}\n" >&2
+    return 2      # false, other error
+  fi
+
+  if [ -z "${OUTPUT}" ]; then
+    printf "** getUserPreference: preference ${PREFERENCE_NAME} is not set in ${MY_DB_NAME} for user ${USER_NAME}\n" >&2
+    return 1      # false, not set
+  fi
+
+  printf "** getUserPreference: found preference ${PREFERENCE_NAME} in ${MY_DB_NAME} for user ${USER_NAME}\n" >&2
+  printf '%s' "${OUTPUT#x}"
+  return 0        # true
+}
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -585,15 +705,15 @@ if echo "$OUTPUT" | grep -i -q "ERROR"; then
 }
 
 
-
+### TODO: deprecating this
 # touch the file LocalSettings.php to refresh the cache
-touchLocalSettings()
-{
-  printf "${GREEN}**** Touching LocalSettings.php to refresh the cache...${RESET}"
-    touch ${MOUNT}/${TARGET}/LocalSettings.php
-    exec 1>&1 2>&2
-  printf "DONE touching LocalSettings.php\n"
-}
+#touchLocalSettings()
+#{
+#  printf "${GREEN}**** Touching LocalSettings.php to refresh the cache...${RESET}"
+#    touch ${MOUNT}/${TARGET}/LocalSettings.php
+#    exec 1>&1 2>&2
+#  printf "DONE touching LocalSettings.php\n"
+#}
 
 
 
@@ -602,10 +722,12 @@ touchLocalSettings()
 # Returns the exit status of update.php, so callers can detect a failure
 # Runs as the installer user MY_DB_I_USER: schema changes are not possible with the restricted runtime user MY_DB_USER
 # that $wgDBuser points to (see doc/README-user-concepts.md)
+# usage: doMaintenanceUpdate TARGET
 doMaintenanceUpdate()
 {
+  local LOCAL_TARGET="$1"
   printf "\n*** Doing a mediawiki maintenance update ... "
-  if ! php ${MOUNT}/${TARGET}/maintenance/update.php --quick --dbuser "${MY_DB_I_USER}" --dbpass "${MY_DB_I_PASS}"; then
+  if ! php ${MOUNT}/${LOCAL_TARGET}/maintenance/update.php --quick --dbuser "${MY_DB_I_USER}" --dbpass "${MY_DB_I_PASS}"; then
     printf "${ERROR}*** ERROR: update.php failed${RESET}\n"
     return 1
   fi
@@ -613,49 +735,86 @@ doMaintenanceUpdate()
 }
 
 
+# usage: doPostImportMaintenance TARGET
 doPostImportMaintenance()
 {
+  local LOCAL_TARGET="$1"
 printf "\n\n*** doPostImportMaintenance: RUNNING: initSiteStats \n"
-  php ${MOUNT}/${TARGET}/maintenance/initSiteStats.php --update
+  php ${MOUNT}/${LOCAL_TARGET}/maintenance/initSiteStats.php --update
   exec 1>&1 2>&2
 printf "DONE initSiteStats.php\n"
 
 printf "\n\n*** doPostImportMaintenance: RUNNING: rebuildall \n\n"
-  php ${MOUNT}/${TARGET}/maintenance/rebuildall.php 
+  php ${MOUNT}/${LOCAL_TARGET}/maintenance/rebuildall.php 
   exec 1>&1 2>&2
 printf "DONE rebuildall.php\n"
 
 printf "\n*** doPostImportMaintenance:  RUNNING: checkImages \n"
-  php ${MOUNT}/${TARGET}/maintenance/checkImages.php
+  php ${MOUNT}/${LOCAL_TARGET}/maintenance/checkImages.php
   exec 1>&1 2>&2
 printf "DONE checkImages.php\n"
 
 printf "\n*** doPostImportMaintenance:  RUNNING: refreshFileHeaders \n"
-  php ${MOUNT}/${TARGET}/maintenance/refreshFileHeaders.php --verbose
+  php ${MOUNT}/${LOCAL_TARGET}/maintenance/refreshFileHeaders.php --verbose
   exec 1>&1 2>&2
 printf "DONE refreshFileHeaders.php\n"
 }
 
 
 
+# print one line for an Apache digest password file:   user:realm:md5(user:realm:password)
+# this is what htdigest writes; we compute it ourselves since htdigest asks interactively for the password twice
+# usage: htdigestLine USER REALM PASSWORD
+htdigestLine()
+{
+  local USER="$1"
+  local REALM="$2"
+  local PASSWORD="$3"
+  local HASH
+  HASH=$(printf '%s' "${USER}:${REALM}:${PASSWORD}" | md5sum | cut -d' ' -f1)
+  printf '%s\n' "${USER}:${REALM}:${HASH}"
+}
+
+
+# (re)generate the Apache digest password file /etc/apache2/.htdigest from scratch
+#   user debug in realm "Debug Area" with APACHE_DEBUG_PASSWORD             (for /debug-assets, see dante-mediawiki.conf)
+#   user APACHE_AUTH_USER in realm APACHE_AUTH_NAME with APACHE_AUTH_PASSWORD  if APACHE_USE_PASSWORD is true  (see user-restrictions.conf)
+# an entry whose password is empty is skipped, so that no user with an empty password can log in
+# passwords are not printed into the log
 setApacheAuthentication()
 {
-  printf "\n*** setApacheAuthentication: removing old password file..."
-    rm -f /etc/apache2/.htdigest
-  printf "${GREEN}DONE removing old password file\n${RESET}"
+  local HTDIGEST_FILE=/etc/apache2/.htdigest
+  local CONTENT=""
 
-  printf "\n*** setApacheAuthentication: Setting password for apache debug user..."
-    printf "${APACHE_DEBUG_PASSWORD}\n" | sudo htdigest -c /etc/apache2/.htdigest "Debug Area" "debug"
-  printf "DONE setting debug password for apache\n"
+  printf "\n*** setApacheAuthentication: generating ${HTDIGEST_FILE}\n"
 
-  if [ "$USE_APACHE_PASSWORD" = "true" ]; then
-    printf "DONE setting debug password for apache\n"
-    printf "${APACHE_AUTH_PASSWORD}\n" | sudo htdigest -c /etc/apache2/.htdigest "${APACHE_AUTH_NAME}" "${APACHE_AUTH_USER}"
-    printf "DONE setting password for apache for user ${APACHE_AUTH_USER}\n"
+  if [ -n "${APACHE_DEBUG_PASSWORD}" ]; then
+    CONTENT+=$(htdigestLine "debug" "Debug Area" "${APACHE_DEBUG_PASSWORD}")$'\n'
+    printf "   setApacheAuthentication: added user debug for realm Debug Area\n"
   else
-    printf "\n*** setApacheAuthentication: not using apache user passwords\n"
+    printf "${ERROR}   setApacheAuthentication: APACHE_DEBUG_PASSWORD is empty, no access to /debug-assets${RESET}\n"
   fi
+
+  if [ "${APACHE_USE_PASSWORD}" = "true" ]; then
+    if [ -n "${APACHE_AUTH_USER}" ] && [ -n "${APACHE_AUTH_NAME}" ] && [ -n "${APACHE_AUTH_PASSWORD}" ]; then
+      CONTENT+=$(htdigestLine "${APACHE_AUTH_USER}" "${APACHE_AUTH_NAME}" "${APACHE_AUTH_PASSWORD}")$'\n'
+      printf "   setApacheAuthentication: added user ${APACHE_AUTH_USER} for realm ${APACHE_AUTH_NAME}\n"
+    else
+      printf "${ERROR}   setApacheAuthentication: APACHE_USE_PASSWORD is true, but APACHE_AUTH_USER, APACHE_AUTH_NAME or APACHE_AUTH_PASSWORD is empty${RESET}\n"
+    fi
+  else
+    printf "   setApacheAuthentication: not using apache user passwords\n"
+  fi
+
+  # write the complete file at once; readable by the apache user www-data, but not by others
+  printf '%s' "${CONTENT}" | sudo tee "${HTDIGEST_FILE}" > /dev/null
+  sudo chown root:www-data "${HTDIGEST_FILE}"
+  sudo chmod 640 "${HTDIGEST_FILE}"
+  printf "${GREEN}*** setApacheAuthentication: DONE generating ${HTDIGEST_FILE}${RESET}\n"
 }
+
+
+
 
 
 

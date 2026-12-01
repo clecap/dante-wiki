@@ -11,6 +11,10 @@ export MYSQL_PWD="${MYSQL_ROOT_PASSWORD}"
 
 trap 'failed "command failed: $BASH_COMMAND"' ERR
 
+
+
+##### TODO: SOME of the preferences might still depend on the family member of our wiki family.
+
 ##
 ## Define a shorthand for setting preferences
 ##
@@ -18,8 +22,24 @@ setPref()
 {
   local key=$1
   local value=$2
-  setUserPreference "${MY_DB_HOST}" "${MY_DB_NAME}" "${WK_ADMIN_USER}" ${key} ${value}
+  local LOCAL_DB_NAME
+  for LOCAL_DB_NAME in "${MY_DB_NAME_ARRAY[@]}"; do
+    setUserPreference "${MY_DB_HOST}" "${LOCAL_DB_NAME}" "${WK_ADMIN_USER}" "${key}" "${value}"
+  done
 }
+
+##
+## Skip everything if the preferences have already been set in an earlier run
+##
+#  the if prevents the ERR trap from firing when the preference is not set (or cannot be read); then we set the preferences
+if PREFS_DONE=$(getUserPreference "${MY_DB_HOST}" "${MY_DB_NAME_ARRAY[0]}" "${WK_ADMIN_USER}" "user-preferences-have-been-set-by-dante") && [ "${PREFS_DONE}" = "TRUE" ]; then
+  printf "${GREEN}*** set-user-preferences.sh: preferences have already been set by dante, skipping${RESET}\n"
+  export MYSQL_PWD=""
+  exit 0
+fi
+
+
+
 
 
 ##
@@ -71,16 +91,22 @@ setPref "pref-deepl-api-key"             "${DEEPL_API_KEY}"
 setPref "pref-openai-organization-key"   "${OPENAI_ORGANIZATION_KEY}"
 setPref "pref-openai-api-key"            "${OPENAI_API_KEY}"
 
+#  TODO: this is not longer compatible to the family concept AND it is 
+#
+#printf "*** Editing \$danteConfigurationHash to $DANTE_CONFIG_HASH\n"
+#  sed -i.bak "s/\(\$danteConfigurationHash\s*=\s*\).*\$/\1\"$DANTE_CONFIG_HASH\";/" "${MOUNT}${TARGET}/DanteSettings.php"
+#  if [ $? -eq 0 ]; then
+#    printf "*** \$danteConfigurationHash successfully changed to '$DANTE_CONFIG_HASH'."
+#    printf "A backup of the original DanteSettings.php has been saved as DanteSettings.php.bak\n"
+#  else
+#    printf "${ERROR}Error: Failed to change \$danteConfigurationHash\n\n${RESET}"
+#    exit 1
+#  fi
+#
 
-printf "*** Editing \$danteConfigurationHash to $DANTE_CONFIG_HASH\n"
-  sed -i.bak "s/\(\$danteConfigurationHash\s*=\s*\).*\$/\1\"$DANTE_CONFIG_HASH\";/" "${MOUNT}${TARGET}/DanteSettings.php"
-  if [ $? -eq 0 ]; then
-    printf "*** \$danteConfigurationHash successfully changed to '$DANTE_CONFIG_HASH'."
-    printf "A backup of the original DanteSettings.php has been saved as DanteSettings.php.bak\n"
-  else
-    printf "${ERROR}Error: Failed to change \$danteConfigurationHash\n\n${RESET}"
-    exit 1
-  fi
+
+
+setPref "user-preferences-have-been-set-by-dante"    "TRUE"
 
 
 # clear mysql root password again

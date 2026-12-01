@@ -1,0 +1,35 @@
+services:
+
+  application:                          # demo client, stand-in for the real app (e.g. the wiki); needed because compute is unreachable from the host
+    image: curlimages/curl:latest
+    entrypoint: ["sh", "-c", "while :; do sleep 3600; done"]   # stay alive idle, so we can "docker compose exec application curl ..."
+    networks: [backend]                 # same network as compute, so hostname "compute" resolves
+    depends_on: [compute]               # start order only; does not wait until the gateway is ready
+
+
+  compute:                              # gateway: wraps exactly one command-line tool as HTTP service
+    build: .                            # build image from the Dockerfile in this directory
+    environment:                        # gateway configuration, read by main.go at startup
+      COMMAND: '["/usr/bin/sed", "s/.*/\\U&/", "input.txt"]'   # JSON array, absolute path first, no shell; demo upper-cases each line (YAML '' keeps \\, JSON makes it \)
+      INPUT_FILE: input.txt             # request body is stored under this name in the per-request temp dir
+      OUTPUT_FILE: ""                   # file returned as response; empty = return stdout
+      OUTPUT_TYPE: 'text/plain; charset=utf-8'   # Content-Type of a successful response
+      TIMEOUT_SECONDS: '30'             # kill whole process group after this -> 504
+      MAX_INPUT_BYTES: '1048576'        # 1 MiB request body limit -> 413
+      MAX_OUTPUT_BYTES: '16777216'      # 16 MiB response limit -> 422
+      MAX_PARALLEL: '2'                 # max concurrent jobs per container -> 503 for excess
+    networks: [backend]                 # no "ports:" entry, so nothing is published to the host
+    init: true                          # tini as PID 1: forwards signals, reaps zombie processes
+    read_only: true                     # read-only root filesystem; only /tmp below is writable
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m,mode=1777   # in-memory /tmp for job dirs, capped at 128 MB, sticky world-writable
+    cap_drop: [ALL]                     # drop all Linux capabilities
+    security_opt: [no-new-privileges:true]   # no privilege gain via setuid/setgid binaries
+    pids_limit: 128                     # max processes/threads (limits fork bombs)
+    mem_limit: 512m                     # memory limit for the whole container (all jobs together)
+    cpus: 2.0                           # CPU limit for the whole container
+    restart: unless-stopped             # restart after crash or daemon restart, unless stopped explicitly
+
+networks:
+  backend:
+    internal: true                      # no route to the outside (no Internet, no host ports); only member containers talk to each other
