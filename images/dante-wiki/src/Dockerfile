@@ -242,6 +242,17 @@ FROM debian:stable-20261027-slim@sha256:13e0a2e78aa0554ad5ff66e4e260c6dbcdff807e
 # Copy only the installed TeX Live tree from the builder stage
 COPY --from=texlive-ready /usr/local/texlive /usr/local/texlive
 
+# for lean minted we need xelatex and xelatex needs additional unicode based fonts
+# these fonts are installed as system fonts outside of texlive, hence we need to install them as separate layer
+# if we ever build a separate tex image, this should be included there as well
+RUN \
+  apt-get update                                                       && \
+  apt-get install -y --no-install-recommends fontconfig                && \
+  apt-get install -y --no-install-recommends fonts-freefont-otf        && \
+  apt-get install -y --no-install-recommends fonts-liberation          && \
+ fc-cache -f                                                           && \
+ rm -rf /var/lib/apt/lists/*
+
 ##
 ## Take in parameters defined in global scope
 ##
@@ -274,6 +285,11 @@ ARG TARGETVARIANT
 ARG TARGETPLATFORM
 
 ENV DEBIAN_FRONTEND=noninteractive
+
+# TODO: move up to tex stage as well to see it there as well
+ARG RED_BOLD='\033[1;31m'
+ARG RESET='\033[0m'
+
 
 
 RUN \
@@ -617,7 +633,10 @@ RUN curl -fL --retry 5 --retry-delay 10 --retry-all-errors -o "/tmp/$MEDIAWIKI_T
     rm -Rf "/var/www/html/${TARGET}/extensions/Math"                && \
     rm -Rf "/var/www/html/${TARGET}/extensions/VisualEditor"        && \
     rm -Rf "/var/www/html/${TARGET}/extensions/CodeEditor"          && \
-    rm -Rf "/var/www/html/${TARGET}/extensions/AbuseFilter"           
+    rm -Rf "/var/www/html/${TARGET}/extensions/AbuseFilter"         && \
+    printf "${RED_BOLD}%s${RESET}\n" "Installing Semantic Mediawiki"    && \
+    COMPOSER=composer.local.json php composer.phar require --no-update mediawiki/semantic-media-wiki && \
+    composer update --no-dev
 
 #   we need to open composer or we get problems with composer permission details
 ENV COMPOSER_ALLOW_SUPERUSER=1
