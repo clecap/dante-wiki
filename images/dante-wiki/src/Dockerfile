@@ -633,10 +633,7 @@ RUN curl -fL --retry 5 --retry-delay 10 --retry-all-errors -o "/tmp/$MEDIAWIKI_T
     rm -Rf "/var/www/html/${TARGET}/extensions/Math"                && \
     rm -Rf "/var/www/html/${TARGET}/extensions/VisualEditor"        && \
     rm -Rf "/var/www/html/${TARGET}/extensions/CodeEditor"          && \
-    rm -Rf "/var/www/html/${TARGET}/extensions/AbuseFilter"         && \
-    printf "${RED_BOLD}%s${RESET}\n" "Installing Semantic Mediawiki"    && \
-    COMPOSER=composer.local.json php composer.phar require --no-update mediawiki/semantic-media-wiki && \
-    composer update --no-dev
+    rm -Rf "/var/www/html/${TARGET}/extensions/AbuseFilter"
 
 #   we need to open composer or we get problems with composer permission details
 ENV COMPOSER_ALLOW_SUPERUSER=1
@@ -669,6 +666,8 @@ RUN composer config --no-plugins allow-plugins.wikimedia/composer-merge-plugin t
 #   NOTE: extensions added later (e.g. in the running container) need another "composer update" in ${TOP_PATH}.
     COMPOSER=${TOP_PATH}/composer.local.json  composer config --json extra.merge-plugin '{"include":["extensions/*/composer.json"],"merge-dev":false}'  && \
     composer config --global allow-plugins true                                                  && \
+    printf "${RED_BOLD}%s${RESET}\n" "Installing Semantic Mediawiki"                             && \
+    COMPOSER=${TOP_PATH}/composer.local.json  composer require --no-update mediawiki/semantic-media-wiki  && \
     echo "<?php " > ${TOP_PATH}/DanteDynamicInstalls.php                                         && \
 #   The next 2 are required for openai / chatgpt integration
     COMPOSER=${TOP_PATH}/composer.local.json  composer require php-http/discovery                && \
@@ -707,6 +706,7 @@ RUN  \
     /home/dante/dantescript/install-extension-github.sh  "${TOP_PATH}"  https://github.com/wikimedia/mediawiki-extensions-NativeSvgHandler              NativeSvgHandler             ${MEDIAWIKI_EXTENSION_TAG}    && \
     /home/dante/dantescript/install-extension-github.sh  "${TOP_PATH}"  https://github.com/wikimedia/mediawiki-extensions-WikiCategoryTagCloud          WikiCategoryTagCloud         ${MEDIAWIKI_EXTENSION_TAG}    && \
     /home/dante/dantescript/install-extension-github.sh  "${TOP_PATH}"  https://github.com/wikimedia/mediawiki-extensions-PageProperties                PageProperties               ${MEDIAWIKI_EXTENSION_TAG}    && \
+    /home/dante/dantescript/install-extension-github.sh  "${TOP_PATH}"  https://github.com/wikimedia/mediawiki-extensions-JsonForms                     JsonForms                    master                        && \
     /home/dante/dantescript/install-extension-github.sh  "${TOP_PATH}"  https://github.com/Open-CSP/WSSlots           WSSlots           master    && \
 #
 #

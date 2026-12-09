@@ -130,8 +130,9 @@ EOF
   # overwrite the default main page and sidebar from mediawiki by the default initial-content from dantewiki
   # this also needs an --overwrite flag
   printf "\n*** Checking in sidebar..."
-    php ${MOUNT}/${LOCAL_TARGET}/maintenance/importTextFiles.php --rc -s "Imported by init.sh" --overwrite --prefix "MediaWiki:" "$CONT/Sidebar" \
-      || failed "importing $CONT/Sidebar failed"
+    # display_errors / error_reporting: make sure PHP warnings and fatal errors (the actual cause of a failure) are printed
+    php -d display_errors=stderr -d error_reporting=E_ALL ${MOUNT}/${LOCAL_TARGET}/maintenance/importTextFiles.php --rc -s "Imported by init.sh" --overwrite --prefix "MediaWiki:" "$CONT/Sidebar" \
+      || failed "importing $CONT/Sidebar as page MediaWiki:Sidebar into wiki ${LOCAL_TARGET} failed (exit code $?) "
   printf "DONE\n"
 
   printf "\n*** Checking in MainPage..."

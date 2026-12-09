@@ -42,6 +42,14 @@ failed()
 }
 
 
+# report an error in bold red, but do NOT abort; the calling script continues
+# usage:   some-command || reportError "description of what went wrong"
+reportError()
+{
+  printf "\n${ERROR}*** $(basename "$0") ERROR: $1 - CONTINUING${RESET}\n"
+}
+
+
 
 bannerGreen()
 {
