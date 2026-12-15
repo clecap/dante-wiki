@@ -6,12 +6,12 @@
 #  Stage 1: Build a system containing the required flavor of TeX. It should not be changed often due to runtime.
 #  Stage 2: Copy in TeX system from stage 1
 #
-#  NOTE 1:  Building TeX and copying it in can be cached better, is more robust and minimal
-#           then building and deleting stuff
-#  NOTE 2:  We install TeX not through the network installer but through the ISO image.
-#           ISO image requires only one large file transfer instead of thousands of downloads (slow)
-#           ISO image is more robust (only one network call may fail instead of many over a long period of time)
-#           ISO image can be pulled fast, especially when building at dockerhub
+#  NOTE 1:  Building TeX and copying it in can be cached better. It is more robust and minimal
+#           then the alternative of building and deleting the build chain.
+#  NOTE 2:  We attempto to install TeX not through the network installer but through the ISO image.
+#           ISO image requires only one large file transfer instead of thousands of downloads (slow).
+#           ISO image is more robust (only one network call may fail instead of many over a long period of time).
+#           ISO image can be pulled fast, especially when building at dockerhub.
 
 #  NOTE: ARGs do NOT carry over automagically to later stages but may be defined in global scope and then taken in 
 #  NOTE: ARGs cannot be combined to reduce the number of layers
@@ -21,11 +21,15 @@
 #                Key will be downloaded and checked against this fingerprint
 #                So this amounts to some form of key pinning as well
 
+##
+## PART TO CONFIGURE
+##
+
 # Versions of TeXLive
 ARG TL_YEAR=2026
 ARG TEXLIVE_FPR=C78B82D8C79512F79CC0D7C80D5E5D9106BAB6BC
 
-# Versions of Mediawiki:  MAJO.MINOR.PATCH
+# Versions of Mediawiki:  MAJOR.MINOR.PATCH
 ARG MEDIAWIKI_MAJOR=1
 ARG MEDIAWIKI_MINOR=43
 ARG MEDIAWIKI_PATCH=11
@@ -33,7 +37,17 @@ ARG MEDIAWIKI_PATCH=11
 # Versions for picking up the typical extension version from its github distribution
 ARG MEDIAWIKI_EXTENSION_TAG=REL1_43
 
+# The mediawiki languages we keep in the docker image of mediawiki
 ARG MEDIAWIKI_KEEP_LANGUAGES="en en-gb de de-at de-ch de-formal"
+
+
+##
+## Internal variables
+##
+ARG RED_BOLD='\033[1;31m' 
+ARG GREEN_BOLD='\033[1;32m'
+ARG RESET='\033[0m'
+
 
 # ==========================
 #  Stage 1: TeX Live builder
@@ -43,9 +57,11 @@ FROM debian:stable-20261123-slim@sha256:a64d9dbf633e2a2503afac76be521dc25d9b5765
 ##
 ## Take in parameters defined in global scope
 ##
-
 ARG TL_YEAR
 ARG TEXLIVE_FPR
+ARG RED_BOLD
+ARG GREEN_BOLD
+ARG RESET
 
 # We should derive subsequent argument values from here in ARG, since ENV values can be used only
 # after the entire ENV command has been executed.
@@ -103,18 +119,18 @@ RUN                                                                             
   apt-get install -y --no-install-recommends libarchive-tools=3.7.4-4+deb13u1  && \
   rm -rf /var/lib/apt/lists/*                                                  && \
                                                                                   \ 
-  echo "*** Downloading TeXlive GPG key from ${GPG_PUBKEY_URL}"                && \
-  curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors "${GPG_PUBKEY_URL}" -o /tmp/key.asc  && \
-  echo "DONE: Downloading TeXlive GPG key  from ${GPG_PUBKEY_URL}"             && \
+  printf '%b%s%b\n' "${GREEN_BOLD}" "*** Downloading TeXlive GPG key from ${GPG_PUBKEY_URL}" "${RESET}"     && \
+  curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors "${GPG_PUBKEY_URL}" -o /tmp/key.asc    && \
+  printf '%b%s%b\n' "${GREEN_BOLD}" "DONE: Downloading TeXlive GPG key  from ${GPG_PUBKEY_URL}" "${RESET}"  && \
                                                                                   \
-  echo "*** Importing GPG key"                                                 && \
-  gpg --batch --import /tmp/key.asc                                            && \
-  echo "DONE: Importing the GPG key into the keyring"                          && \
-                                                                                  \
-  echo "*** Listing all keyring keys "                                         && \
-  gpg --list-keys --fingerprint                                                && \
-  echo "*** Listing the key we need"                                           && \
-  gpg --list-keys "${TEXLIVE_PUBKEY_ID}"                                       && \
+  printf '%b%s%b\n' "${GREEN_BOLD}" "*** Importing GPG key" "${RESET}"                                      && \
+  gpg --batch --import /tmp/key.asc                                                               && \
+  printf '%b%s%b\n' "${GREEN_BOLD}" "DONE: Importing the GPG key into the keyring" "${RESET}"               && \
+                                                                                                     \
+  printf '%b%s%b\n' "${GREEN_BOLD}" "*** Listing all keyring keys " "${RESET}"                              && \
+  gpg --list-keys --fingerprint                                                                   && \
+  echo "*** Listing the key we need"                                                              && \
+  gpg --list-keys "${TEXLIVE_PUBKEY_ID}"                                                          && \
                                                                                   \
   echo "*** Obtaining the current fingerprint "                                && \
   ACTUAL_FPR="$(gpg --batch --with-colons --fingerprint "${TEXLIVE_PUBKEY_ID}" | awk -F: '/^fpr:/ {print $10; exit}')"  && \
@@ -141,9 +157,9 @@ RUN --mount=type=cache,id=texlive-iso,target=/cache,sharing=locked              
   # Dynamically obtain information on the architecture for which we re building
   #   Keep this in one RUN to have access to the dynamically created environment variables
   #   Another RUN opens up another shell  
-  echo "*** Building for TARGETOS=${TARGETOS} TARGETARCH=${TARGETARCH} TARGETVARIANT=${TARGETVARIANT} TARGETPLATFORM=${TARGETPLATFORM}" && \
+  printf '%b%s%b\n' "${GREEN_BOLD}" "*** Building for TARGETOS=${TARGETOS} TARGETARCH=${TARGETARCH} TARGETVARIANT=${TARGETVARIANT} TARGETPLATFORM=${TARGETPLATFORM}" "${RESET}" && \
   \
-  if [ "$TARGETOS" != "linux" ]; then                           \
+  if [ "$TARGETOS" != "linux" ]; then                                  \
     echo "ERROR: This dockerfile only supports TARGETOS=linux"; \
     exit 1;                                                     \
   fi;                                                           \
@@ -151,37 +167,52 @@ RUN --mount=type=cache,id=texlive-iso,target=/cache,sharing=locked              
   case "${TARGETARCH}/${TARGETVARIANT}" in                      \
     amd64/* | amd64/"" )  TL_PLATFORM='x86_64-linux'  ;;        \
     386/* | 386/"" )      TL_PLATFORM='i386-linux'    ;;        \
-    arm64/* | arm64/"" )  TL_PLATFORM='aarch64-linux' ;;        \
-    arm/v7 )              TL_PLATFORM='armhf-linux'   ;;                  \
-    arm/v6 ) echo "No supported TeX Live binaries for linux/arm/v6 (armel)"; exit 1 ;; \
+    arm64/* | arm64/"" )  TL_PLATFORM='aarch64-linux' ;;                                                    \
+    arm/v7 )              TL_PLATFORM='armhf-linux'   ;;                                                    \
+    arm/v6 ) echo "No supported TeX Live binaries for linux/arm/v6 (armel)"; exit 1 ;;                      \
     * )      echo "No matching TeX Live platform for ${TARGETOS}/${TARGETARCH}/${TARGETVARIANT}"; exit 1 ;; \
   esac;                                         \
-  echo  "*** Using TL_PLATFORM=${TL_PLATFORM}" && \
-                                                                                           \
-  echo "*** Found TL_FILE_NAME=${TL_FILE_NAME}" && \
-  echo "*** Found TL_YEAR=${TL_YEAR}" && \
-  echo "*** Found TL_ISO_URL=${TL_ISO_URL}" && \
+  echo  "*** Using TL_PLATFORM=${TL_PLATFORM}"       && \
+  echo  "*** Found TL_FILE_NAME=${TL_FILE_NAME}"     && \
+  echo  "*** Found TL_YEAR=${TL_YEAR}"               && \
+  echo  "*** Found TL_ISO_URL=${TL_ISO_URL}"         && \
   # work in the cache directory; sha512sum -c expects the ISO in the current directory
-  cd /cache                                                                             && \
-  echo "*** Downloading TeX Live ISO hash ${TL_ISO_URL}.sha512"                         && \
-  curl -fL --retry 5 --retry-delay 10 --retry-all-errors "${TL_ISO_URL}.sha512" -o "${TL_FILE_NAME}.sha512"  && \
-  echo "DONE: Downloaded TeX Live ISO hash ${TL_ISO_URL}.sha512"                        && \
-                                                                                           \
-  echo "*** File contents of /cache/${TL_FILE_NAME}.sha512 is as follows: "             && \
-  cat "${TL_FILE_NAME}.sha512"                                                          && \
-                                                                                           \
-  echo "*** Downloading TeX Live ISO hash signataure ${TL_ISO_URL}.sha512.asc"          && \
-  curl -fL --retry 5 --retry-delay 10 --retry-all-errors "${TL_ISO_URL}.sha512.asc" -o "${TL_FILE_NAME}.sha512.asc"  && \
-                                                                                           \
-  echo "*** Verifying signature on the hash value "                                     && \
-  gpg --verify "${TL_FILE_NAME}.sha512.asc" "${TL_FILE_NAME}.sha512"                    && \
-  echo "DONE: Verified signature on hash value"                                         && \
-                                                                                           \
-  echo "*** Checking for a cached ISO matching the hash value "                         && \
-  if sha512sum -c "${TL_FILE_NAME}.sha512"; then                                           \
-    echo "DONE: Using cached ISO /cache/${TL_FILE_NAME}";                                  \
+  cd /cache                                                                                                   && \
+  echo "*** Downloading hash value for TeX Live ISO from ${TL_ISO_URL}.sha512"                                && \
+  curl -fL --retry 5 --retry-delay 10 --retry-all-errors "${TL_ISO_URL}.sha512" -o "${TL_FILE_NAME}.sha512"   && \
+  echo "DONE: Downloaded TeX Live ISO hash ${TL_ISO_URL}.sha512"                                              && \
+                                                                                                                 \
+  echo "*** File contents of /cache/${TL_FILE_NAME}.sha512 is as follows: "                                           && \
+  cat "${TL_FILE_NAME}.sha512"                                                                                        && \
+                                                                                                                         \
+  echo "*** Downloading signature on hash of TeX Live ISO from ${TL_ISO_URL}.sha512.asc"                               && \
+  curl -fL --retry 5 --retry-delay 10 --retry-all-errors "${TL_ISO_URL}.sha512.asc" -o "${TL_FILE_NAME}.sha512.asc"   && \
+  echo "DONE: Downloaded signature on hash of TeX Live ISO ${TL_ISO_URL}.sha512.asc"                                  && \
+                                                                                                                         \
+  echo "*** Verifying signature on the hash value "                                                                   && \
+  gpg --verify "${TL_FILE_NAME}.sha512.asc" "${TL_FILE_NAME}.sha512"                                                  && \
+  echo "DONE: Verified signature on hash value"                                                                       && \
+                                                                                                                         \
+  echo "*** Checking for a cached ISO matching the hash value "                                                       && \
+  EXPECTED_HASH="$(awk '{print $1; exit}' "${TL_FILE_NAME}.sha512")"                                                  && \
+  if [ ! -f "${TL_FILE_NAME}" ]; then                                                      \
+    printf '%b%s%b\n' "${RED_BOLD}" "*** No cached ISO file found at /cache/${TL_FILE_NAME} found, downloading TeX Live ${TL_ISO_URL}" "${RESET}"; \
+    NEED_DOWNLOAD=yes;                                                                     \
   else                                                                                     \
-    echo "*** No matching cached ISO, downloading TeX Live ${TL_ISO_URL}";                 \
+    echo "*** Found cached ISO file at /cache/${TL_FILE_NAME}";                            \
+    echo "*** Computing hash value of cached ISO /cache/${TL_FILE_NAME}";                  \
+    FOUND_HASH="$(sha512sum "${TL_FILE_NAME}" | awk '{print $1}')";                        \
+    echo "    Expected hash: ${EXPECTED_HASH}";                                            \
+    echo "    Found hash:    ${FOUND_HASH}";                                               \
+    if [ "${FOUND_HASH}" = "${EXPECTED_HASH}" ]; then                                      \
+      echo "DONE: Hash values match, using cached ISO /cache/${TL_FILE_NAME}";             \
+      NEED_DOWNLOAD=no;                                                                    \
+    else                                                                                   \
+      printf '%b%s%b\n' "${RED_BOLD}" "*** Cached ISO /cache/${TL_FILE_NAME} has a different hash value, downloading TeX Live ${TL_ISO_URL}" "${RESET}"; \
+      NEED_DOWNLOAD=yes;                                                                   \
+    fi;                                                                                    \
+  fi;                                                                                      \
+  if [ "${NEED_DOWNLOAD}" = yes ]; then                                                    \
     # download to a temporary name, so an interrupted download never looks like a complete ISO
     curl -fL --retry 5 --retry-delay 10 --retry-all-errors "${TL_ISO_URL}" -o "${TL_FILE_NAME}.part"; \
     mv "${TL_FILE_NAME}.part" "${TL_FILE_NAME}";                                           \
@@ -262,6 +293,9 @@ ARG MEDIAWIKI_MINOR
 ARG MEDIAWIKI_PATCH
 ARG MEDIAWIKI_EXTENSION_TAG
 ARG MEDIAWIKI_KEEP_LANGUAGES
+ARG RED_BOLD
+ARG GREEN_BOLD
+ARG RESET
 
 ARG MEDIAWIKI_TARBALL=mediawiki-$MEDIAWIKI_MAJOR.$MEDIAWIKI_MINOR.$MEDIAWIKI_PATCH.tar.gz
 
@@ -286,18 +320,13 @@ ARG TARGETPLATFORM
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# TODO: move up to tex stage as well to see it there as well
-ARG RED_BOLD='\033[1;31m'
-ARG RESET='\033[0m'
-
-
-
 RUN \
-  set -eux                                                      && \ 
-  apt-get update                                                && \
-  apt-get install -y --no-install-recommends perl=5.40.1-6+deb13u1      && \
-  apt-get install -y --no-install-recommends ca-certificates=20250419+deb13u1 && \
-  apt-get install -y --no-install-recommends curl=8.14.1-2+deb13u7     && \
+  set -eux                                                                             && \ 
+  apt-get update                                                                       && \
+  apt-get install -y --no-install-recommends perl=5.40.1-6+deb13u1                     && \
+  apt-get install -y --no-install-recommends ca-certificates=20250419+deb13u1          && \
+  apt-get install -y --no-install-recommends curl=8.14.1-2+deb13u7                     && \
+                                                                                          \
   # recreate required environment
   echo "*** Checking environment file "                                                && \
   ls -l /usr/local     && \
@@ -324,7 +353,7 @@ LABEL maintainer="Clemens H. Cap"                                               
   targetos="${TARGETOS}"                                                               \
   targetarch="${TARGETARCH}"                                                           \
   targetvariant="${TARGETVARIANT}"                                                     \  
-  targetplatform="${TARGETPLATFORM}"                           \
+  targetplatform="${TARGETPLATFORM}"                                                   \
   # define metadata on vs code - here: include all those extensions the remote container should install automagically upon an attachment
   devcontainer.metadata='[{                                    \    
     "customizations": {                                        \
@@ -374,19 +403,7 @@ ENV LANG=C.UTF-8      \
     # TEXINPUTS might be amended outside of the container as part of Parsifal etc.
     TEXINPUTS=/var/www/texinputs   
 
-  ###### TODO: this might be deprecated
-    # We must run composer as root, suppress warning and error messages about this
-    ## COMPOSER_ROOT_VERSION=${MEDIAWIKI_VERSION}
-
-
 WORKDIR /tmp
-
-
-### CAVE: Do not delete the package files at this moment in tine or later installation steps might be troubled
-#      /var/cache/debconf/*-old \
-#      /var/lib/apt/lists/* \
-#      /var/lib/dpkg/*-old \
-#      /var/lib/dpkg/info/* \
 
 # independently of what we find as shell setting in the base, we enforce /bin/bash
 # this is necessary for some of the commands we use
@@ -467,6 +484,7 @@ RUN \
     apt-get install -y   --no-install-recommends   librsvg2-bin                                                            && \
     apt-get install -y   --no-install-recommends   xpdf                                                                    && \
     apt-get install -y   --no-install-recommends   gnuplot-nox                                                             && \
+                                                                                                                              \
     # graphviz, mscgen, plantum required for: https://www.mediawiki.org/wiki/Extension:Diagrams
     apt-get install -y   --no-install-recommends   graphviz                                                                && \
     apt-get install -y   --no-install-recommends   mscgen                                                                  && \
@@ -500,7 +518,7 @@ RUN \
     apt-get install -y --no-install-recommends  ldap-utils                                                                 && \
     echo "*** *** *** Configuring apache modules and environment "                                                         
  
- RUN \
+RUN \
     #   select intended operating mode for Apache 
     # the php modules of apache depend on mpm_prefork and must be disabled first 
     # since we do not know which exact php module variant is installed with this apache, remove it a bit more broadly
@@ -545,6 +563,7 @@ RUN \
     a2disconf localized-error-pages.conf                                                                                   && \
     a2disconf security.conf                                                                                                && \
     a2disconf serve-cgi-bin.conf                                                                                           && \
+                                                                                                                              \
 #   ssh client and rsync needed for doing backups           
     apt-get install -y --no-install-recommends openssh-client                                                              && \
     apt-get install -y --no-install-recommends rsync                                                                       && \
@@ -666,7 +685,18 @@ RUN composer config --no-plugins allow-plugins.wikimedia/composer-merge-plugin t
 #   NOTE: extensions added later (e.g. in the running container) need another "composer update" in ${TOP_PATH}.
     COMPOSER=${TOP_PATH}/composer.local.json  composer config --json extra.merge-plugin '{"include":["extensions/*/composer.json"],"merge-dev":false}'  && \
     composer config --global allow-plugins true                                                  && \
-    printf "${RED_BOLD}%s${RESET}\n" "Installing Semantic Mediawiki"                             && \
+#   Composer >= 2.9 refuses to install packages with known security advisories. Without the exceptions below
+#   "composer update" (also run implicitly by "composer require") cannot resolve anything. They are limited to
+#   these advisory IDs; any other advisory still blocks. Must be --global: the "composer require" calls below use
+#   COMPOSER=composer.local.json as root file and would not see a setting in ${TOP_PATH}/composer.json.
+#   The global setting also holds for the later "composer update" in the extension layer.
+#   - symfony/yaml: MediaWiki 1.43 core pins it to exactly 5.4.52 (core composer.json), which has two advisories
+#     (fixed in 5.4.54 / 5.4.56). Risk is low: MediaWiki parses only its own config/schema YAML files with it, not user content.
+#   - composer/installers: MediaWiki 1.43 core requires 1.*, all of which are affected by PKSA-34nn-8jjm-w4x3
+#     (path traversal through package install names). Risk is low: only packages we choose are installed, at build time.
+#   REMOVE each exception once a MediaWiki 1.43 point release raises the respective constraint.
+    composer config --global --json audit.ignore '{"CVE-2026-109413": "symfony/yaml 5.4.52 pinned by MediaWiki 1.43 core", "GHSA-hwfg-qwvh-2wfx": "symfony/yaml 5.4.52 pinned by MediaWiki 1.43 core", "PKSA-34nn-8jjm-w4x3": "composer/installers 1.* required by MediaWiki 1.43 core"}'  && \
+    printf '%b%s%b\n' "${RED_BOLD}" "Installing Semantic Mediawiki" "${RESET}"                             && \
     COMPOSER=${TOP_PATH}/composer.local.json  composer require --no-update mediawiki/semantic-media-wiki  && \
     echo "<?php " > ${TOP_PATH}/DanteDynamicInstalls.php                                         && \
 #   The next 2 are required for openai / chatgpt integration
@@ -722,7 +752,7 @@ RUN  \
     /home/dante/dantescript/install-extension-github.sh  "${TOP_PATH}"  https://github.com/wikimedia/mediawiki-extensions-SubPageList3                  SubPageList3                  ${MEDIAWIKI_EXTENSION_TAG}    && \
 #  installExtensionGithub  https://github.com/labster/HideSection/                                         HideSection master
 #
-#
+# 
    /home/dante/dantescript/install-extension-github.sh  "${TOP_PATH}"  https://github.com/wikimedia/mediawiki-extensions-DrawioEditor         DrawioEditor         ${MEDIAWIKI_EXTENSION_TAG}    && \
 ##
   echo "*** Installing drawio external service into target=${TARGET}\n"                                                                                         && \
@@ -731,7 +761,7 @@ RUN  \
   rm -Rf ${TOP_PATH}/external-services/draw-io/drawio-dev/.git                                                                                                  && \
 #
    /home/dante/dantescript/install-extension-github.sh  "${TOP_PATH}"  https://github.com/Universal-Omega/DynamicPageList4                             DynamicPageList4             ${MEDIAWIKI_EXTENSION_TAG}    && \
-  printf "*** Installing CodeMirror 5.65.3 into ${TOP_PATH}/vendor/codemirror\n"     && \
+  printf '*** Installing CodeMirror 5.65.3 into %s/vendor/codemirror\n' "${TOP_PATH}"     && \
 #  sha512 = npm registry dist.integrity of codemirror@5.65.3, converted from base64 to hex
   mkdir -p ${TOP_PATH}/vendor/codemirror                                                                                                                                                   && \
   curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o /tmp/codemirror-5.65.3.tgz https://registry.npmjs.org/codemirror/-/codemirror-5.65.3.tgz                                     && \
@@ -755,15 +785,10 @@ RUN  \
   printf "\n*** Will startup in development mode\n"     && \
   cp "${TOP_PATH}/DanteSettings-development.php" "${TOP_PATH}/DanteSettings-used.php"                                                                               && \
   #
-  printf "\n*** Installing Parsifal, branch ${CURRENT_DANTE_BRANCH}\n"                                                                                                   && \
+  printf '\n*** Installing Parsifal, branch %s\n' "${CURRENT_DANTE_BRANCH}"                                                                                                   && \
   /home/dante/dantescript/install-extension-github.sh  "${TOP_PATH}"  https://github.com/clecap/parsifal          Parsifal        "${CURRENT_DANTE_BRANCH}"   DEV   && \
   #
-  #  Composer >= 2.9 refuses to install packages with known security advisories. MediaWiki 1.43 core pins
-  #  symfony/yaml to exactly 5.4.52 (core composer.json), which has two advisories (fixed in 5.4.54 / 5.4.56),
-  #  so without this exception "composer update" cannot resolve anything. The exception is limited to these two
-  #  advisories; any other advisory still blocks. Risk is low: MediaWiki parses only its own config/schema YAML
-  #  files with it, not user content. REMOVE this once a MediaWiki 1.43 point release raises the symfony/yaml pin.
-   composer config --json audit.ignore '{"CVE-2026-109413": "symfony/yaml 5.4.52 pinned by MediaWiki 1.43 core", "GHSA-hwfg-qwvh-2wfx": "symfony/yaml 5.4.52 pinned by MediaWiki 1.43 core"}'  && \
+  #  the advisory exceptions (audit.ignore) for this update are configured in the COMPOSER LAYER above
    composer update  && \
    printf "\n*** Move files out of the way\n"  && \
    mkdir -p "${TOP_PATH}/docs/mw-docs"   && \
@@ -781,9 +806,6 @@ RUN set -eu; \
       if [ "${I}" -eq 0 ]; then continue; fi; \
       cp -a "/var/www/html/${TARGET_ARRAY[0]}" "/var/www/html/${TARGET_ARRAY[$I]}"; \
     done
-
-
-
 
 ##  TODO: we should switch to produciton mode from dev mode soon after the start - in which wikis?? in all wikis? wo do this earlier 
 

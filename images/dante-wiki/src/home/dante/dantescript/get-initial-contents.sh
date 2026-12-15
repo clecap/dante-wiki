@@ -1,10 +1,6 @@
 #!/bin/bash
 
-# Install initial contents elements from github
-# 
-#
-#
-
+# Install initial contents from github
 
 source /home/dante/dantescript/common-defs.sh
 

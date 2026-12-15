@@ -10,5 +10,8 @@
       "live/wiki-dir/extensions/DanteTree"
 		],
 		"search.useIgnoreFiles": true,
+		"cSpell.words": [
+			"TEXLIVE"
+		],
 	}
 }
