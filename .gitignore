@@ -32,10 +32,6 @@ mediawiki-PRIVATE.php
 AWS-PRIVATE.txt
 images/ssh-copy/bin/ssh_host_rsa_key.pub
 
-# the content directories in volumes are generated locally
-
-volumes/full/content/wiki-dir
-
 # do not upload our experiments directory ( we do know that it contains numerous security issues, this is fine
 # but since these are only experiments and not product parts this also should not be part of the scanning process
 experiments/
