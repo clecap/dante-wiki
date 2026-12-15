@@ -100,12 +100,6 @@ Restart Chrome completely (Cmd+Q) after running mkcert.
 * `development`: The version we are currently developing and changing on.
 * `latest`: Is always the most recent image we generated.
 
-### Case 1: Run on volume identical to a host directory
-
-1. Run both processes: ```images/lap/bin/both.sh --db my-test-db-volume --dir full```
-2. Initialize Wiki: ```volumes/full/spec/wiki-init.sh```
-
-
 ##### Note
 * We must delete the Main Page before the import, as the Main Page otherwise will be populated by a default text and not overwritten as intended.
 * We must import the MediaWiki and Template portions before the pages or else we get errors due to missing Parsifal templates or Templates.
