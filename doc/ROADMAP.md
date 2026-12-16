@@ -8,6 +8,11 @@
 
 ### Integration with
 
+
+* katex
+* mathjax
+* mathml
+
 * RTF extension
 * Zulip
 * Discourse
@@ -32,9 +37,6 @@ also participate in distributing contents.
 
 
 2) We need a possibility of storing 
-
-
-
 
 
 3) We need an incentive for participating nodes to participate in content distribution and storage provisioning.

@@ -15,3 +15,14 @@ This directory contains script files which can be called for a further customiza
 
 
 
+
+# Volumes
+
+  database volume
+  upload volume          for files uploaded to the wiki
+  configuration
+  backup volume          for storing server-side uploads
+  
+
+
+

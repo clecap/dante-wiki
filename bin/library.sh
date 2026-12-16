@@ -46,7 +46,7 @@ abort()
 
 # ask the user to pick one of several options; there is no default, any other answer aborts the calling script
 # usage:   VAR=$(askChoice <message> <key> <value> [<key> <value> ...])
-# keys are single letters, compared case-insensitively; the value of the chosen key is printed on stdout
+# keys are single letters or words, compared case-sensitively; the value of the chosen key is printed on stdout
 # the prompt goes to stderr, so that it is shown and not captured by $(...)
 # example: BUILD_MODE=$(askChoice "Build using the [c]ache or from [s]cratch ?" c cache s scratch)
 askChoice()
@@ -56,9 +56,8 @@ askChoice()
   local reply
   printf "%b" "\n${ERROR}${message}${RESET} " >&2
   read -r reply
-  reply=$(printf '%s' "$reply" | tr '[:upper:]' '[:lower:]')
   while [ $# -ge 2 ]; do
-    if [ -n "$reply" ] && [ "$reply" = "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" ]; then
+    if [ -n "$reply" ] && [ "$reply" = "$1" ]; then
       printf '%s' "$2"
       return 0
     fi
@@ -132,7 +131,7 @@ waitForWebserverServicing()
       printf "${GREEN}*** Webservice is serving requests at $url $RESET \n"
       break
     else
-      printf "Waiting for the webservice to become ready at $url \n"
+      printf "${GREEN}*** Waiting for the webservice to become ready at $url $RESET \n"
     fi
     current_time=$(date +%s)
     elapsed_time=$(( current_time - start_time ))
@@ -144,7 +143,7 @@ waitForWebserverServicing()
     sleep $interval
 
     # show what the services are doing meanwhile: the last 10 log lines of each service of the compose project
-    docker compose -f "${TOP_DIR}/compose/docker-compose-development.yaml" logs --tail 10
+    docker compose logs --tail 10
   done
 }
 
@@ -199,17 +198,18 @@ openChrome()
 }
 
 
+# deprecate in library
 # take down all services of composer file $1
 # NOTE: does not ask the user; callers must call askConfirmation themselves before (see build-run-raw.sh)
-downAllServices()
-{
-  listServices
-  printf "\n$GREEN---Taking down services...$RESET\n"
-  docker compose -f $1 down
-  printf "\n"
-  listServices
-  printf "$GREEN---DONE$RESET\n" ;
-}
+#downAllServices()
+#{
+#  listServices
+#  printf "\n$GREEN---Taking down services...$RESET\n"
+#  docker compose -f $1 down
+#  printf "\n"
+#  listServices
+#  printf "$GREEN---DONE$RESET\n" ;
+#}
 
 
 
@@ -260,6 +260,15 @@ gitVersion()
   git -C "$TOP_DIR" describe --tags --always --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || echo "unknown"
 }
 
+# filter making the output of docker build readable: squeezes blanks and breaks the RUN commands after each &&
+# only changes the lines showing a command or an error, not the output of the commands themselves
+# usage: ( set -o pipefail; docker build ... 2>&1 | formatBuildOutput ) || return 1
+# pipefail and return are needed to have a failed build stop the calling script
+formatBuildOutput()
+{
+  awk '/^#[0-9]+ (\[|ERROR)|^ > \[|^ERROR/ { gsub(/ +/, " "); gsub(/ && /, " \\&\\&\n        ") } { print; fflush() }'
+}
+
 # build the docker image
 build()
 {
@@ -270,12 +279,14 @@ build()
   local GIT_COMMIT_DANTE_DELTA="$(git ls-remote https://github.com/clecap/dante-delta.git "refs/heads/${branch}" | cut -f1)"
   local GIT_COMMIT_PARSIFAL="$(git ls-remote https://github.com/clecap/parsifal.git       "refs/heads/${branch}" | cut -f1)"
   printf "\n$GREEN---Building image dante-wiki version $version, branch $branch if necessary...$RESET\n" ;
+  ( set -o pipefail
     docker build --progress=plain                  \
         --build-arg DANTE_VERSION="$version"       \
         --build-arg CURRENT_DANTE_BRANCH="$branch" \
         --build-arg GIT_COMMIT_DANTE_DELTA="${GIT_COMMIT_DANTE_DELTA}"     \
         --build-arg GIT_COMMIT_PARSIFAL="${GIT_COMMIT_PARSIFAL}"          \
-     -t dante-wiki:latest $TOP_DIR/images/dante-wiki/src
+     -t dante-wiki:latest $TOP_DIR/images/dante-wiki/src 2>&1 | formatBuildOutput
+  ) || return 1
   ok "$GREEN---DONE$RESET"
 }
 
@@ -286,11 +297,13 @@ buildNoCache()
   local version=$(gitVersion)
   local branch=${1:?buildNoCache: branch name required as first argument}
   printf "\n$GREEN---Building image dante-wiki version $version, branch $branch from scratch $RESET\n" ;
+  ( set -o pipefail
     docker build --progress=plain \
            --no-cache --build-arg DANTE_VERSION="$version" --build-arg CURRENT_DANTE_BRANCH="$branch" \
            --build-arg GIT_COMMIT_DANTE_DELTA="${GIT_COMMIT_DANTE_DELTA}"     \
            --build-arg GIT_COMMIT_PARSIFAL="${GIT_COMMIT_PARSIFAL}"          \
-           -t dante-wiki:latest $TOP_DIR/images/dante-wiki/src
+           -t dante-wiki:latest $TOP_DIR/images/dante-wiki/src 2>&1 | formatBuildOutput
+  ) || return 1
   ok "$GREEN---DONE$RESET"
 }
 
@@ -374,7 +387,8 @@ getImageInfo()
   export IMAGE_REPO_TAG=$(docker image inspect "${IMAGE}" --format "{{index .RepoTags 0}}")
   export IMAGE_REPOSITORY=$(echo "${IMAGE_REPO_TAG}" | cut -d: -f1)
   export IMAGE_TAG=$(echo "${IMAGE_REPO_TAG}" | cut -d: -f2)
-  export IMAGE_DIGEST=$(docker image inspect "${IMAGE}" --format "{{index .RepoDigests 0}}")
+  # RepoDigests is empty for an image which was built locally and never pushed or pulled; IMAGE_DIGEST is then empty
+  export IMAGE_DIGEST=$(docker image inspect "${IMAGE}" --format "{{if .RepoDigests}}{{index .RepoDigests 0}}{{end}}")
   export IMAGE_ARCH=$(docker image inspect "${IMAGE}" --format "{{.Architecture}}")
   export IMAGE_OS=$(docker image inspect "${IMAGE}" --format "{{.Os}}")
   export IMAGE_LAYERS=$(docker image inspect "${IMAGE}" --format "{{len .RootFS.Layers}}")
@@ -394,8 +408,20 @@ getImageInfo()
   printf "IMAGE_OS         = $IMAGE_OS\n"
   printf "IMAGE_LAYERS     = $IMAGE_LAYERS\n"
   printf "IMAGE_LABELS:\n"
-  docker image inspect "${IMAGE}" --format '{{range $k, $v := .Config.Labels}}  {{$k}} = {{$v}}
-{{end}}'
+  docker image inspect "${IMAGE}" --format '{{range $k, $v := .Config.Labels}}{{if ne $k "devcontainer.metadata"}}  {{$k}} = {{$v}}
+{{end}}{{end}}'
+  # this label contains JSON: print it formatted; if jq is missing or the JSON is invalid, print it with blanks squeezed
+  local METADATA=$(docker image inspect "${IMAGE}" --format '{{index .Config.Labels "devcontainer.metadata"}}')
+  if [ -n "$METADATA" ]; then
+    local FORMATTED
+    if FORMATTED=$(printf '%s' "$METADATA" | jq . 2>/dev/null); then
+      printf "  devcontainer.metadata =\n"
+    else
+      FORMATTED=$(printf '%s' "$METADATA" | tr -s ' ')
+      printf "  devcontainer.metadata (not formatted: invalid JSON or jq not installed) =\n"
+    fi
+    printf '%s\n\n' "$FORMATTED" | sed 's/^/    /'
+  fi
   printf "IMAGE_LAST_TAGGED= $IMAGE_LAST_TAGGED\n"
   printf "\n\n"
 }

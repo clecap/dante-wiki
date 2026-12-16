@@ -365,8 +365,10 @@ LABEL maintainer="Clemens H. Cap"                                               
            "gruntfuggly.todo-tree",                            \
            "shd101wyy.markdown-preview-enhanced",              \
            "zainchen.json"                                     \
-           "vscode-ripgrep"                                    \
-          ]                                                    \
+          ],                                                   \
+          "settings": {                                        \
+           "todo-tree.ripgrep.ripgrep": "/usr/bin/rg"          \
+          }                                                    \
         }                                                      \
     }                                                          \
   }]'       
@@ -474,6 +476,8 @@ RUN \
     apt-get install -y   --no-install-recommends  logrotate                                                                && \
     #   vim:        it is very convenient to have a vi editor in place for development inside of the container
     apt-get install -y   --no-install-recommends vim                                                                       && \
+    #   ripgrep:    provides /usr/bin/rg for the vscode extension todo-tree, see its setting in LABEL devcontainer.metadata
+    apt-get install -y   --no-install-recommends ripgrep                                                                   && \
     #   configure git: prevent hints about the default branch master
     git config --global init.defaultBranch master                                                                          && \
     #
@@ -619,6 +623,8 @@ RUN \
     apt-get install -y --no-install-recommends sudo                                                                        && \
     echo "www-data ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers                                                                 && \
     chown -R www-data:www-data /var/www                                                                                    && \
+    # mount points of the volumes in compose.yaml: a new, empty volume inherits the owner of these directories
+    install -d -o www-data -g www-data -m 750 /var/backups/dantewiki /var/www/files                                        && \
     echo "*** *** *** Final cleanup "                                                                                      && \
     apt-get purge -y php-dev                                                                                               && \
     apt-get autoremove -y                                                                                                  && \

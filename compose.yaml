@@ -3,16 +3,13 @@
 ##
 
 
-# CURRENTLY in USE are:    database webserver-raw-https phpmyadmin 
-
-
 services:
 
-## a database running on backing store in the volume db-data (name set by DANTE_DB_VOLUME, see volumes: below)
+## a database running on backing store in the volume db-data (name set by DB_VOLUME_NAME, see volumes: below)
   database:
     image: mariadb:10.5
-    ports:
-      - "3306:3306"
+#    ports:
+#      - "3306:3306"
     container_name: dante-mariadb-container
     networks:
       - dante-network
@@ -23,25 +20,10 @@ services:
     environment:
       MARIADB_ROOT_PASSWORD: initialPassword
 
-## a database running on backing store which is a named volume, separate from the container
-  database-volume:
-    image: mariadb:10.5
-    ports:
-      - "3306:3306"
-    container_name: dante-mariadb-container
-    networks:
-      - dante-network
-    secrets:
-     - configuration
-    volumes:
-      - data:/var/lib/mysql
-    environment:
-      MARIADB_ROOT_PASSWORD: initialPassword
-
 
 ## starts a container which has not been initialized but which does not require a copy to the development environment
 ## runs not off a volume but off the container itself
-  webserver-raw-https:
+  webserver-https:
     environment:
       - COMPOSER_IDENTITY=webserver-raw-https
      # Use the locally built image (bin/library.sh: build / buildNoCache tag it as dante-wiki:latest),
@@ -62,13 +44,17 @@ services:
     hostname: ${MY_DOMAINNAME}
     container_name: dante-wiki-container
     ports:
-      - "${HOST_HTTPS_PORT}:443"
+      - target: 443
+        published: "${HOST_HTTPS_PORT:-443}"
     secrets:
       - configuration
     networks: 
       dante-network:
         aliases: 
           - dante.local
+    volumes:
+      - files:/var/www/files
+      - backup:/var/backups/dantewiki     
     command: "prepare-database.sh   init.sh  restore-from-database.sh set-user-preferences.sh run-apache.sh"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost"]
@@ -90,7 +76,8 @@ services:
     hostname: ${MY_DOMAINNAME}
     container_name: dante-wiki-container
     ports:
-      - "${HOST_HTTP_PORT}:80"
+      - target: 80
+        published: "${HOST_HTTP_PORT:-80}"
     secrets:
       - configuration
     networks: 
@@ -108,30 +95,6 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-
-
-
-## start a container which has already been initialized # TODO: not yet correct or fit to be used
-  webserver-cooked:
-    environment:
-      - COMPOSER_IDENTITY=webserver-cooked
-    image: dante-wiki:cooked
-    init: true                     # see webserver-raw-https
-    hostname: ${MY_DOMAINNAME}
-    container_name: dante-wiki-container
-    ports:
-      - "8080:80"
-      - "4443:443"
-    secrets:
-      - configuration
-    networks: 
-      dante-network:
-        aliases: 
-          - dante.local
-    command: "prepare-database.sh restore-initial-sql.sh run-apache.sh"
-
-# TODO: waiting for mysql: maybe we can put this into a health check ?!?!? in a better way than thus far ????
-
 
   phpmyadmin:
     image: phpmyadmin:5.2.3
@@ -153,16 +116,13 @@ networks:
     driver: bridge   # TODO testing only for nfs !
 
 volumes:
-  # volume of service database. The name is taken literally (no project prefix) from DANTE_DB_VOLUME,
-  # which bin/build-run-raw.sh exports. Compose creates the volume if it does not exist.
-  # ":-" gives a default for other scripts using this file (e.g. for "down"), where the variable is not set.
   db-data:
-    name: ${DANTE_DB_VOLUME:-dante-db-data}
-  data:
-    external: true
-  live-ext:
-    external: true
+    name: ${DB_VOLUME_NAME:-dante-database-volume}
+  files:
+    name: dante-files
+  backup:
+    name: dante-backup
 
 secrets:
   configuration:
-    file: ../private/configuration.sh
+    file: private/configuration.sh
