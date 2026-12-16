@@ -269,6 +269,8 @@ formatBuildOutput()
   awk '/^#[0-9]+ (\[|ERROR)|^ > \[|^ERROR/ { gsub(/ +/, " "); gsub(/ && /, " \\&\\&\n        ") } { print; fflush() }'
 }
 
+
+
 # build the docker image
 build()
 {
