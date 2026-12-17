@@ -54,8 +54,9 @@ process() {
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
     if [[ "$line" =~ ^IMPORT([[:space:]]|$) ]]; then
-      # extract the filename: everything after IMPORT, surrounding whitespace removed
+      # extract the filename: everything after IMPORT, trailing comment and surrounding whitespace removed
       FILE="${line#IMPORT}"
+      FILE="${FILE%%#*}"
       FILE="${FILE#"${FILE%%[![:space:]]*}"}"
       FILE="${FILE%"${FILE##*[![:space:]]}"}"
       if [ "$mode" = check ]; then

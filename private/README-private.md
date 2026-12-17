@@ -13,4 +13,15 @@ In get-dante.sh the secrets are injected into the dantewiki preferences
 
 
 
+# Configurations
+
+Configurations contain technical data for setting up the initial system.
+
+
+# Profiles
+
+Profiles contain data which later may be changed in the preferences section of the user.
+
+
+
 

@@ -43,11 +43,14 @@ fi
 ##
 ## GITHUB repository containing initial system contents 
 ##
-setPref 'git-dante-system-repository'              "${GIT_DANTE_SYSTEM_REPOSITORY}"
-setPref 'git-dante-system-repository-branch'       "${GIT_DANTE_SYSTEM_BRANCH}"
-setPref 'git-dante-system-read-token'              "$GIT_DANTE_SYSTEM_WRITE_TOKEN"
-setPref 'git-dante-system-write-token'             "$GIT_DANTE_SYSTEM_READ_TOKEN"
+#setPref 'git-dante-system-repository'              "${GIT_DANTE_SYSTEM_REPOSITORY}"
+#setPref 'git-dante-system-repository-branch'       "${GIT_DANTE_SYSTEM_BRANCH}"
+#setPref 'git-dante-system-read-token'              "$GIT_DANTE_SYSTEM_WRITE_TOKEN"
+#setPref 'git-dante-system-write-token'             "$GIT_DANTE_SYSTEM_READ_TOKEN"
 
+
+
+##### TODO: FIX THIS
 setPref "user-preferences-have-been-set-by-dante"    "TRUE"
 
 

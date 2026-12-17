@@ -29,7 +29,7 @@ export MYSQL_PWD="${MYSQL_ROOT_PASSWORD}"
 #
 
 
-# restoring system data is always from the same specification
+# restoring system data is always from the same specification, so there is only one source
 
 for I in "${!MY_DB_NAME_ARRAY[@]}"; do
 
