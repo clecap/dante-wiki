@@ -1,14 +1,9 @@
 #!/bin/bash
 
-# get directory where this script resides wherever it is called from
-DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-TOP_DIR=${DIR}/.. 
-
-# read in the library file for our shell
-source $DIR/library.sh
+source "$(dirname "${BASH_SOURCE[0]}")/library.sh"      
 
 set -euxo pipefail
-trap 'abort' ERR
+trap 'abort "command failed in line ${LINENO}: ${BASH_COMMAND}"' ERR
 
 IMAGE_NAME="kubo-image"
 IMAGE_TAG=mytag

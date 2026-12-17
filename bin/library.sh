@@ -10,7 +10,9 @@ export ERROR="\e[1;31m";
 export GREEN="\e[1;92m";
 export BOLD="\e[1m";
 
-
+# initialize the TOP_DIR of the repository
+DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"      # bin/
+TOP_DIR="$( cd "${DIR}/.." && pwd )"                         # repository root
 
 
 
@@ -34,9 +36,14 @@ printBanner()
 # abort the calling script; also works from inside a subshell such as VAR=$(askChoice ...)
 #   - message to stderr, so that it is visible also from inside $(...)
 #   - in a subshell, $$ is still the PID of the main script: terminate it with SIGTERM (exit status 143)
+# usage: abort ["reason"]      the optional reason is displayed after ABORTED
 abort()
 {
-  printf "%b" "\n\n$ERROR *** *** *** ABORTED *** *** *** $RESET\n" >&2
+  if [ $# -gt 0 ]; then
+    printf "%b%s%b\n" "\n\n$ERROR *** *** *** ABORTED: " "$1 *** *** *** " " $RESET" >&2
+  else
+    printf "%b" "\n\n$ERROR *** *** *** ABORTED *** *** *** $RESET\n" >&2
+  fi
   if [ "${BASH_SUBSHELL:-0}" -gt 0 ]; then
     kill -TERM $$
   fi
@@ -53,9 +60,27 @@ askChoice()
 {
   local message=$1
   shift
+  askChoiceDefault "$message" "" "$@"
+}
+
+
+# like askChoice, but with a default key that is used when the user just presses Enter
+# the default is shown in the prompt as  [default: <key>]; an empty default key means: no default
+# usage:   VAR=$(askChoiceDefault <message> <default-key> <key> <value> [<key> <value> ...])
+# example: BUILD_MODE=$(askChoiceDefault "Build using the [c]ache or from [s]cratch ?" c  c cache  s scratch)
+askChoiceDefault()
+{
+  local message=$1
+  local default=$2
+  shift 2
   local reply
-  printf "%b" "\n${ERROR}${message}${RESET} " >&2
+  if [ -n "$default" ]; then
+    printf "%b" "\n${ERROR}${message}${RESET} [default: ${default}] " >&2
+  else
+    printf "%b" "\n${ERROR}${message}${RESET} " >&2
+  fi
   read -r reply
+  reply=${reply:-$default}                   # Enter alone: use the default key
   while [ $# -ge 2 ]; do
     if [ -n "$reply" ] && [ "$reply" = "$1" ]; then
       printf '%s' "$2"
@@ -63,42 +88,62 @@ askChoice()
     fi
     shift 2
   done
-  abort
+  abort "invalid answer: '${reply}'"
 }
 
 
-# Declare a global variable to store the start time
+# Declare a global variable to store the start time (in milliseconds)
 TIMER_START=0
 
-startTimer() {
-  TIMER_START=$(date +%s)
+
+# print the current time in milliseconds since the epoch
+# uses the most precise source available:
+#   $EPOCHREALTIME  bash >= 5 (Linux; NOT the bash 3.2 of macOS)
+#   gdate           GNU date (macOS: brew install coreutils)
+#   perl            preinstalled on macOS and Debian
+#   date +%s        fallback: whole seconds only
+nowMillis() {
+  if [ -n "${EPOCHREALTIME:-}" ]; then
+    local t=${EPOCHREALTIME/,/.}                       # some locales use a decimal comma
+    local frac=${t#*.}                                 # 6 digits of microseconds
+    printf '%s%s' "${t%.*}" "${frac:0:3}"              # seconds followed by the first 3 digits = milliseconds
+  elif command -v gdate > /dev/null 2>&1; then
+    gdate +%s%3N
+  elif command -v perl > /dev/null 2>&1; then
+    perl -MTime::HiRes=time -e 'printf "%d", time * 1000'
+  else
+    printf '%s' "$(( $(date +%s) * 1000 ))"
+  fi
 }
 
 
+# print a duration given in milliseconds as seconds with three decimals, e.g. 1234 -> 1.234
+formatMillis() {
+  local ms=$1
+  printf '%d.%03d' $(( ms / 1000 )) $(( ms % 1000 ))
+}
+
+
+# start the timer; with an argument also print it as a green message
+# usage: start ["message"]
 start() {
-  printf "${GREEN}$1${RESET}\n"
-  TIMER_START=$(date +%s)
+  if [ $# -gt 0 ]; then
+    printf "${GREEN}$1${RESET}\n"
+  fi
+  TIMER_START=$(nowMillis)
 }
 
 
 ok() {
-  local end_time=$(date +%s)
-  local elapsed_time=$((end_time - TIMER_START))
+  local end_time=$(nowMillis)
+  local elapsed_time=$(formatMillis $((end_time - TIMER_START)))
   printf "${GREEN}$1  ${RESET}  Time spent: ${elapsed_time} [sec] \n\n"
 }
 
 error() {
-  local end_time=$(date +%s%N)
-  local elapsed_time=$((end_time - TIMER_START))
-  printf "${ERROR}$1  ${RESET} Time spent: ${elapsed_time} [sec]"
-}
-
-
-demoTime()
-{
-  startTimer
-  sleep 3  # Simulate some processing time
-  stopTimer
+  local end_time=$(nowMillis)
+  local elapsed_time=$(formatMillis $((end_time - TIMER_START)))
+  printf "${ERROR}$1  ${RESET} Time spent: ${elapsed_time} [sec]\n"
 }
 
 
@@ -121,29 +166,29 @@ doInstallWithGIT()
 waitForWebserverServicing()
 {
   local url=${MW_SITE_SERVER}
-  local timeout=240
-  local interval=10
-  
-  local start_time=$(date +%s)
+  local timeout=240                       # [sec]
+  local interval=10                       # [sec]
+
+  local start_time=$(nowMillis)           # [msec]
+  local elapsed_time                      # [msec]
 
   while true; do
+    elapsed_time=$(( $(nowMillis) - start_time ))
     if curl --output /dev/null --silent --head --insecure --fail "$url"; then
-      printf "${GREEN}*** Webservice is serving requests at $url $RESET \n"
+      printf "${GREEN}*** Webservice is serving requests at $url after $(formatMillis $elapsed_time) [sec] $RESET \n"
       break
     else
       printf "${GREEN}*** Waiting for the webservice to become ready at $url $RESET \n"
     fi
-    current_time=$(date +%s)
-    elapsed_time=$(( current_time - start_time ))
-    if [ $elapsed_time -ge $timeout ]; then
-      echo "Timed out waiting for the server."
+    if [ $elapsed_time -ge $(( timeout * 1000 )) ]; then
+      echo "Timed out waiting for the server after $(formatMillis $elapsed_time) [sec]."
       exit 1
     fi
 
     sleep $interval
 
-    # show what the services are doing meanwhile: the last 10 log lines of each service of the compose project
-    docker compose logs --tail 10
+    # show what the services are doing meanwhile: the last 10 log lines of each service of the compose project ${PROJECT}
+    docker compose --project-name "${PROJECT}" logs --tail 10
   done
 }
 
@@ -198,18 +243,18 @@ openChrome()
 }
 
 
-# deprecate in library
-# take down all services of composer file $1
-# NOTE: does not ask the user; callers must call askConfirmation themselves before (see build-run-raw.sh)
-#downAllServices()
-#{
-#  listServices
-#  printf "\n$GREEN---Taking down services...$RESET\n"
-#  docker compose -f $1 down
-#  printf "\n"
-#  listServices
-#  printf "$GREEN---DONE$RESET\n" ;
-#}
+# take down all services of composer file $1 in compose project ${PROJECT}
+# NOTE: does not ask the user; callers must ask for confirmation themselves before (see build-run-raw.sh)
+downAllServices()
+{
+  local compose_file=$1
+  listServices
+  printf "\n$GREEN---Taking down services of project ${PROJECT}...$RESET\n"
+  docker compose --project-name "${PROJECT}" -f "$compose_file" down
+  printf "\n"
+  listServices
+  printf "$GREEN---DONE$RESET\n" ;
+}
 
 
 
@@ -237,17 +282,17 @@ showCurrentBranch()
 {
   local branch
   branch=$(git branch --show-current)
-  printf "${ERROR}Current branch is %s${RESET}\n" "$branch"
+  printf "\n${ERROR}Current branch is %s${RESET}\n" "$branch"
 }
 
 
-# fire up in composer file $1 the services $2 $3 ...
+# fire up in composer file $1 the services $2 $3 ... in compose project ${PROJECT}
 upServices()
 {
   local compose_file=$1
   shift
-  printf "DOING: docker compose -f \"$compose_file\" up -d \"$@\"  \n\n"
-  docker compose -f "$compose_file" up -d "$@"
+  printf "DOING: docker compose --project-name \"${PROJECT}\" -f \"$compose_file\" up -d $*  \n\n"
+  docker compose --project-name "${PROJECT}" -f "$compose_file" up -d "$@"
 }
 
 
@@ -274,39 +319,40 @@ formatBuildOutput()
 # build the docker image
 build()
 {
-  startTimer
   local version=$(gitVersion)
   local branch=${1:?build: branch name required as first argument}
   # last commit on branch in the upstream repositories; a new commit invalidates the docker cache where these ARGs are declared
   local GIT_COMMIT_DANTE_DELTA="$(git ls-remote https://github.com/clecap/dante-delta.git "refs/heads/${branch}" | cut -f1)"
   local GIT_COMMIT_PARSIFAL="$(git ls-remote https://github.com/clecap/parsifal.git       "refs/heads/${branch}" | cut -f1)"
-  printf "\n$GREEN---Building image dante-wiki version $version, branch $branch if necessary...$RESET\n" ;
+  start "\n$GREEN---Building image dante-wiki version $version, branch $branch if necessary...$RESET\n" ;
   ( set -o pipefail
     docker build --progress=plain                  \
         --build-arg DANTE_VERSION="$version"       \
         --build-arg CURRENT_DANTE_BRANCH="$branch" \
         --build-arg GIT_COMMIT_DANTE_DELTA="${GIT_COMMIT_DANTE_DELTA}"     \
         --build-arg GIT_COMMIT_PARSIFAL="${GIT_COMMIT_PARSIFAL}"          \
-     -t dante-wiki:latest $TOP_DIR/images/dante-wiki/src 2>&1 | formatBuildOutput
+        -t dante-wiki:latest $TOP_DIR/images/dante-wiki/src 2>&1 | formatBuildOutput
   ) || return 1
-  ok "$GREEN---DONE$RESET"
+  ok "$GREEN---DONE building the docker image $RESET"
 }
 
 # build the docker image from scratch without using cache
 buildNoCache()
 {
-  startTimer
+  start
   local version=$(gitVersion)
   local branch=${1:?buildNoCache: branch name required as first argument}
-  printf "\n$GREEN---Building image dante-wiki version $version, branch $branch from scratch $RESET\n" ;
+  start "\n$GREEN---Building image dante-wiki version $version, branch $branch from scratch $RESET\n" ;
   ( set -o pipefail
     docker build --progress=plain \
-           --no-cache --build-arg DANTE_VERSION="$version" --build-arg CURRENT_DANTE_BRANCH="$branch" \
+           --no-cache   \
+           --build-arg DANTE_VERSION="$version" \
+           --build-arg CURRENT_DANTE_BRANCH="$branch" \
            --build-arg GIT_COMMIT_DANTE_DELTA="${GIT_COMMIT_DANTE_DELTA}"     \
            --build-arg GIT_COMMIT_PARSIFAL="${GIT_COMMIT_PARSIFAL}"          \
            -t dante-wiki:latest $TOP_DIR/images/dante-wiki/src 2>&1 | formatBuildOutput
   ) || return 1
-  ok "$GREEN---DONE$RESET"
+  ok "$GREEN---DONE building without cache the docker image$RESET"
 }
 
 
@@ -497,12 +543,12 @@ doInstallWithWGET()
     fi
     if [[ $REPLY =~ ^[Rr]$ ]]; then
       echo "*** install: Recreating a new configuration file at ${MAIN_DIR}/generated-conf-file.sh"
-      source ${MAIN_DIR}/${GIT_REPO}-${GIT_BRANCH}/bin/make-conf.sh
+      source "${MAIN_DIR}/${GIT_REPO}-${GIT_BRANCH}/bin/make-conf.sh"
     fi
   else
     # did not find a configuration file: generate one
     echo "*** install.sh: Did not find a configuration file at ${MAIN_DIR}/generated-conf-file.sh and is creating one"
-    source ${MAIN_DIR}/${GIT_REPO}-${GIT_BRANCH}/bin/make-conf.sh
+    source "${MAIN_DIR}/${GIT_REPO}-${GIT_BRANCH}/bin/make-conf.sh"
   fi
 
   printf "*** install.sh: Generating throw-away secrets for the new installation..."

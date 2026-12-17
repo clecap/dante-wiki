@@ -5,6 +5,10 @@ printf "\e[1;31m*** ERROR: install.sh is currently disabled (does not yet pass C
 exit 1
 
 
+
+export PROJECT="dante-PRODUCTION"
+
+
 ##
 ## FREQUENTLY CHANGED PARAMETERS 
 ##
@@ -59,9 +63,7 @@ DH_SPEC="docker.io/clecap/dante-wiki:${TAG}"    # specification to be used for a
 INSTALL_DIR="${PWD}/${MAIN_DIR}"
 
 
-DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"                                # directory where this script resides wherever it is called from
-TOP_DIR=${DIR}/..                                                                      # top directory of the entire repository
-source $DIR/library.sh || { echo "ERROR: could not read $DIR/library.sh"; exit 1; }    # load shell library
+source "$(dirname "${BASH_SOURCE[0]}")/library.sh" || { echo "ERROR: could not read $(dirname "${BASH_SOURCE[0]}")/library.sh"; exit 1; }    # load shell library; also sets DIR and TOP_DIR
 
 ##
 ## PARAMETER PICKUP and HANDLING
@@ -86,13 +88,14 @@ esac
 # Different from original intention we install a configuration on a machine for which it was not meant
 if [ "$(hostname)" != "$CONFIGURATION" ]; then
   printf "${ERROR}*** WARNING: current hostname '$(hostname)' does not match configuration '${CONFIGURATION}'${RESET}\n"
-  CONFIRMED=$(askChoice " *** Hostname mismatch — are you sure you want to continue? [y/N]" y yes)
+  CONFIRMED=$(askChoiceDefault " *** Hostname mismatch — are you sure you want to continue? [y/n]" n  y yes  n no)
+  [ "$CONFIRMED" = "yes" ] || abort "user did not confirm installing despite hostname mismatch"
 fi
 
 
 
 set -e
-trap 'abort' ERR
+trap 'abort "command failed in line ${LINENO}: ${BASH_COMMAND}"' ERR
 
 ##
 ## MAIN function
@@ -127,13 +130,14 @@ fi
 
 
 start "Reading in the active configuration"
-  source ${TOP_DIR}/private/configuration.sh
+  source "${TOP_DIR}/private/configuration.sh"
 ok "Read the active configuration"
 
 start "Removing all docker services for a clean restart (allowing for user abort)"
   listServices
-  CONFIRMED=$(askChoice "Did you *** SAVE *** the  (1) GIT files and (2) the SYSTEM files and (3) the USER content - we will now down all services an status will no longer be recoverable !! [y/N]" y yes)
-  downAllServices $TOP_DIR/compose/docker-compose-development.yaml  
+  CONFIRMED=$(askChoiceDefault "Did you *** SAVE *** the  (1) GIT files and (2) the SYSTEM files and (3) the USER content - we will now down all services an status will no longer be recoverable !! [y/n]" n  y yes  n no)
+  [ "$CONFIRMED" = "yes" ] || abort "user did not confirm saving before taking down all services"
+  downAllServices $TOP_DIR/compose.yaml
 ok "Removed all services"
 
 
@@ -142,10 +146,10 @@ ok "Removed all services"
 # TODO: research if we can also do this with -d for detached mode and make better use of the health check dependency in the yaml file
 #  docker compose -f $TOP_DIR/composer/docker-compose-development.yaml up -d
 
-DOCKER_SERVICES="database webserver-raw-https phpmyadmin"
+DOCKER_SERVICES="database webserver phpmyadmin"
 
 start  "Starting docker services"
-  upServices $TOP_DIR/compose/docker-compose-development.yaml ${DOCKER_SERVICES}
+  upServices $TOP_DIR/compose.yaml ${DOCKER_SERVICES}
   waitForWebserverServicing
 ok "Docker services are running"
 

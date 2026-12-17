@@ -8,10 +8,13 @@
 # Every line of the form   IMPORT <filename>   is replaced by the contents of private/LIB/<filename>,
 # framed by an empty line and a BEGIN / END comment. All other lines are copied unchanged.
 # <filename> is either <file> or <directory>/<file> (one subdirectory of LIB at most).
-# Imports are not processed recursively. Nothing from the configuration is executed.
+# Imports are not processed recursively. The configuration is executed only once, in a subshell, to check
+# that the arrays of the wiki family have equal length (see check_family_arrays).
 #
 # See doc/README-make-configurations.md
 #
+
+source "$(dirname "${BASH_SOURCE[0]}")/library.sh"      
 
 
 set -u
@@ -81,6 +84,31 @@ process() {
 }
 
 process check
+
+# The arrays of the wiki family need one entry per wiki, since the loops over one of them index the others by position.
+# Same check as loadSecrets in images/dante-wiki/src/home/dante/dantescript/common-defs.sh
+# This executes the generated configuration, in a subshell and straight from pass 2 (no temporary file).
+# It runs before writing, so that a failing check never destroys an existing configuration.sh.
+# eval instead of "source <(...)": bash 3.2 (macOS) cannot source a process substitution.
+check_family_arrays() {
+  (
+    set +u
+    eval "$(process emit)" > /dev/null 2>&1
+    VAR="" LEN="" COUNT="" REPORT="" SAME=yes
+    for VAR in MY_SITE_NAME_ARRAY MY_DB_NAME_ARRAY TARGET_ARRAY USER_DATA_SOURCE_ARRAY USER_DATA_SPECIFICATION_ARRAY; do
+      eval "LEN=\${#${VAR}[@]}"
+      REPORT="${REPORT}    ${VAR}: ${LEN} entries"$'\n'
+      [ -n "$COUNT" ] || COUNT="$LEN"
+      [ "$LEN" -eq "$COUNT" ] || SAME=no
+    done
+    if [ "$SAME" != yes ] || [ "$COUNT" -eq 0 ]; then
+      printf '%s\n%s' "$(basename "$0"): the wiki family arrays in $SOURCE must be non-empty and of equal length" "$REPORT" >&2
+      exit 1
+    fi
+  )
+}
+
+check_family_arrays || exit 1
 
 # the generated file is readable only by the owner (also when it already existed)
 umask 077

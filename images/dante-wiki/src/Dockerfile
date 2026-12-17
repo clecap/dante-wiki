@@ -539,6 +539,7 @@ RUN \
     a2dismod mpm_prefork                                                                                                   && \
     a2enmod proxy                                                                                                          && \ 
     a2enmod proxy_fcgi                                                                                                     && \
+    a2enmod proxy_http                                                                                                     && \
     a2enmod setenvif                                                                                                       && \
     a2enmod mpm_event                                                                                                      && \
 # remove default apache sites
@@ -723,9 +724,6 @@ COPY . /
 # declared as late as possible since a change of its value invalidates the cache from here on
 ARG CURRENT_DANTE_BRANCH
 
-# the below ARGs get their value as number of the last commit and trigger a rebuild starting from here if one of repositories have changed
-ARG GIT_COMMIT_DANTE_DELTA
-ARG GIT_COMMIT_PARSIFAL
 
 #### TODO: split this more clearly:  mediawiki extensions and dantewiki installation - also: probably have only one composer layer at the very end and not several places for composer
 
@@ -776,22 +774,27 @@ RUN  \
   rm -f /tmp/codemirror-5.65.3.tgz                                                                                                                                                         && \
   #
   echo "*** Moving Mediawiki Readme out of our way \n"                                                                                                              && \
-  cp ${TOP_PATH}/README.md ${TOP_PATH}/README-mediawiki-md  || true                                                                                                 && \
-  # Picking up the currently used branch name from the dante-wiki repository for use in dante-delta and in Parsifal                                                                                                && \
-  echo "*** We detected that we are running on dante-wiki branch ${CURRENT_DANTE_BRANCH}\n"                                                                         && \
-  printf '%s\n' "${CURRENT_DANTE_BRANCH}" > "${TOP_PATH}/DANTE-BRANCH-${CURRENT_DANTE_BRANCH}.md"                                                                   && \
+  cp ${TOP_PATH}/README.md ${TOP_PATH}/README-mediawiki-md  || true                                                                                                 
+
+# the below ARGs get their value as number of the last commit and trigger a rebuild starting from here if one of repositories have changed
+ARG GIT_COMMIT_DANTE_DELTA
+ARG GIT_COMMIT_PARSIFAL
+
+
+RUN        \
+  printf '%b%s%b\n' "${GREEN_BOLD}" "Installing dante-delta branch ${CURRENT_DANTE_BRANCH}" "${RESET}"                                                                      && \
+  printf '%s\n' "${CURRENT_DANTE_BRANCH}" > "${TOP_PATH}/DANTE-BRANCH-${CURRENT_DANTE_BRANCH}.md"                                                                            && \
   # Dante-Delta installation 
   # TOP_PATH is not an empty directory, so "git clone" into it would fail; initialise a repo in place and overlay dante-delta.
   #  "checkout -f" overwrites local files which are tracked by dante-delta; all other files in TOP_PATH stay untouched, which is what we want here
-  echo "*** Installing dante-delta, branch ${CURRENT_DANTE_BRANCH} \n"                                                                                               && \
   git -C "${TOP_PATH}" init -q                                                                                                                                      && \
   git -C "${TOP_PATH}" remote add origin https://github.com/clecap/dante-delta                                                                                      && \
   git -C "${TOP_PATH}" fetch origin "${CURRENT_DANTE_BRANCH}"                                                                                                       && \
-  git -C "${TOP_PATH}" checkout -f -b "${CURRENT_DANTE_BRANCH}" --track "origin/${CURRENT_DANTE_BRANCH}"                                                                                                  && \
-  printf "\n*** Will startup in development mode\n"     && \
+  git -C "${TOP_PATH}" checkout -f -b "${CURRENT_DANTE_BRANCH}" --track "origin/${CURRENT_DANTE_BRANCH}"                                                            && \
+  printf "\n*** Will startup in development mode\n"                                                                                                                 && \
   cp "${TOP_PATH}/DanteSettings-development.php" "${TOP_PATH}/DanteSettings-used.php"                                                                               && \
   #
-  printf '\n*** Installing Parsifal, branch %s\n' "${CURRENT_DANTE_BRANCH}"                                                                                                   && \
+  printf '\n*** Installing Parsifal, branch %s\n' "${CURRENT_DANTE_BRANCH}"                                                                                         && \
   /home/dante/dantescript/install-extension-github.sh  "${TOP_PATH}"  https://github.com/clecap/parsifal          Parsifal        "${CURRENT_DANTE_BRANCH}"   DEV   && \
   #
   #  the advisory exceptions (audit.ignore) for this update are configured in the COMPOSER LAYER above
@@ -824,8 +827,6 @@ RUN set -eu; \
 #  Give non-root user ownership of the application files
 #  Set the default user ## TODO: do we want this? is it compatible with the deletion strategies we need ???
 
-# TODO: this versionng should probably be local to the specific wiki as well and not global to the entire docker file
-
 ##
 ## Version of DanteWiki, passed in by the build: --build-arg DANTE_VERSION=$(git describe ...)
 ##
@@ -842,6 +843,9 @@ LABEL org.opencontainers.image.version="${DANTE_VERSION}"
 USER root
 RUN echo "${DANTE_VERSION}" > /etc/dante-version && chmod 644 /etc/dante-version
 USER www-data
+
+# mount point of the claude volume in compose.yaml: a new, empty volume inherits owner and mode of this directory
+RUN mkdir -p -m 700 /var/www/.claude
 
 ##
 ## Default parameters for the entrypoint script below

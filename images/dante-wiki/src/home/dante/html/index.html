@@ -18,8 +18,16 @@
   <li><a href="wiki-dir/index.php">wiki-dir</a></li>
   <li><a href="wiki-dir-private/index.php">wiki-dir-private</a></li>
   <li><a href="wiki-dir-stage/index.php">wiki-dir-stage</a></li>
-  <li><a href="debug-assets/phpinfo.php">Debug assets (phpinfo)</a></li>
 </ul>
+
+<h4>Debug Links</h4>
+<ul>
+  <li><a href="phpmyadmin/">phpMyAdmin</a>/li>
+  <li><a href="debug-assets/phpinfo.php">phpinfo</a></li>
+</ul>
+
+For the debug links the username is "debug" and the password is the value you gave in the configuration file for the variable APACHE_DEBUG_PASSWORD.
+
 
 <p id="status"></p>
 
@@ -27,7 +35,7 @@
 // If no link is clicked within DELAY seconds, we redirect to TARGET. Clicking a link cancels the redirect.
 
 const TARGET   = "wiki-dir/index.php";
-const DELAY    = 5;                // seconds before redirecting
+const DELAY    = 25;                // seconds before redirecting
 
 const status = document.getElementById("status");
 let remaining = DELAY;

@@ -108,12 +108,38 @@ printf "DONE (testing configuration)\n"
 
 loadSecrets
 
-# Apache runs in the foreground and replaces this script (exec). Chain of processes:
-#   docker init (tini, init: true in compose) -> sudo -> apache2
-# docker stop sends SIGTERM to tini, which forwards it to sudo, which relays it to apache2, so Apache shuts down cleanly.
+# Apache runs in the background and this script stays alive, so that it can do cleanup work on docker stop. Chain of processes:
+#   docker init (tini, init: true in compose) -> this script -> sudo -> apache2
+# docker stop sends SIGTERM to tini, which forwards it to this script. The trap below does the cleanup work and then
+# sends SIGTERM to sudo, which relays it to apache2, so Apache shuts down cleanly.
+# Apache runs in the background and we "wait" for it: bash runs a trap only after the current foreground command has
+# finished, but "wait" is interrupted by the signal immediately.
+# Docker kills the container with SIGKILL after stop_grace_period (default 10s): cleanup plus Apache shutdown must fit into it.
 # We do not use "apachectl -D FOREGROUND": apachectl starts apache2 as child without exec and would not pass the signal on.
 # Instead we read /etc/apache2/envvars ourselves (as apachectl does); it also reads /etc/apache2/env-dante generated above.
 # The runtime directories of envvars (APACHE_RUN_DIR, APACHE_LOCK_DIR) have already been created by apachectl configtest above.
-printf "\n*** run-apache.sh: Starting apache in the foreground (this script ends here)...\n"
+
+cleanup()
+{
+  printf "\n*** run-apache.sh: received stop signal, doing cleanup work...\n"
+  # ---- cleanup work goes here ----
+  printf "DONE (cleanup work)\n"
+
+  printf "*** run-apache.sh: stopping apache...\n"
+    sudo kill -TERM "$APACHE_PID" 2>/dev/null      # SIGTERM to sudo, which relays it to apache2
+    wait "$APACHE_PID"
+  printf "DONE (stopping apache)\n"
+  exit 0
+}
+
+printf "\n*** run-apache.sh: Starting apache in the background and waiting for it...\n"
 trap - ERR
-exec sudo /bin/bash -c '. /etc/apache2/envvars && exec /usr/sbin/apache2 -D FOREGROUND'
+trap cleanup TERM INT
+sudo /bin/bash -c '. /etc/apache2/envvars && exec /usr/sbin/apache2 -D FOREGROUND' &
+APACHE_PID=$!
+wait "$APACHE_PID"
+
+# only reached if apache ended by itself (not by docker stop): pass on its exit status
+APACHE_STATUS=$?
+printf "${ERROR}*** run-apache.sh: apache ended by itself with exit status ${APACHE_STATUS}${RESET}\n"
+exit "$APACHE_STATUS"

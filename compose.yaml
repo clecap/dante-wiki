@@ -2,30 +2,25 @@
 ## docker compose file for DanteWiki
 ##
 
-
 services:
 
-## a database running on backing store in the volume db-data (name set by DB_VOLUME_NAME, see volumes: below)
+## a database running on backing store in the volume ${PROJECT}-database
   database:
-    image: mariadb:10.5
-#    ports:
-#      - "3306:3306"
+    image: mariadb:11.4                       # LTS, community support until May 2029; within the MariaDB range tested by MediaWiki
     container_name: dante-mariadb-container
+    stop_grace_period: 60s                    # time for mariadbd to shut down cleanly on SIGTERM before docker sends SIGKILL (default 10s)
     networks:
       - dante-network
     secrets:
      - configuration
     volumes:
-      - db-data:/var/lib/mysql
+      - database:/var/lib/mysql
     environment:
       MARIADB_ROOT_PASSWORD: initialPassword
 
 
-## starts a container which has not been initialized but which does not require a copy to the development environment
-## runs not off a volume but off the container itself
-  webserver-https:
+  webserver:
     environment:
-      - COMPOSER_IDENTITY=webserver-raw-https
      # Use the locally built image (bin/library.sh: build / buildNoCache tag it as dante-wiki:latest),
     # NOT clecap/dante-wiki:latest from dockerhub. Otherwise bin/build-run-raw.sh builds an image and
     # then runs whatever stale copy of the dockerhub image happens to be on this machine.
@@ -36,14 +31,19 @@ services:
       - IMAGE_DIGEST=${IMAGE_DIGEST:-}
       - IMAGE_REPOSITORY=${IMAGE_REPOSITORY:-}
       - IMAGE_CREATED_AT=${IMAGE_CREATED_AT:-}
-      - IMAGE_TAG=${IMAGE_TAG:-}    
+      - IMAGE_TAG=${IMAGE_TAG:-}
+      - CLAUDE_CONFIG_DIR=/var/www/.claude     # also puts .claude.json into this directory, which is on the volume claude
     image: dante-wiki:latest
     # init: docker starts a small init process (tini) as PID 1, which forwards the stop signal to our scripts / Apache
     # and reaps orphaned processes (see run-apache.sh and lap-entrypoint.sh)
     init: true
+    depends_on:                    # start after and stop before the database; does NOT wait until the database is ready
+      - database                   # (prepare-database.sh waits for that)
     hostname: ${MY_DOMAINNAME}
     container_name: dante-wiki-container
-    ports:
+    ports:  
+      - target: 80
+        published: "${HOST_HTTP_PORT:-80}"
       - target: 443
         published: "${HOST_HTTPS_PORT:-443}"
     secrets:
@@ -54,41 +54,13 @@ services:
           - dante.local
     volumes:
       - files:/var/www/files
-      - backup:/var/backups/dantewiki     
-    command: "prepare-database.sh   init.sh  restore-from-database.sh set-user-preferences.sh run-apache.sh"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-
-
-
-
-
-## starts a container which has not been initialized but which does not require a copy to the development environment
-## runs not off a volume but off the container itself
-  webserver-raw-http:
-    environment:
-      - COMPOSER_IDENTITY=webserver-raw-http
-    image: dante-wiki:latest
-    init: true                     # see webserver-raw-https
-    hostname: ${MY_DOMAINNAME}
-    container_name: dante-wiki-container
-    ports:
-      - target: 80
-        published: "${HOST_HTTP_PORT:-80}"
-    secrets:
-      - configuration
-    networks: 
-      dante-network:
-        aliases: 
-          - dante.local
+      - backup:/var/backups/dantewiki
+      - claude:/var/www/.claude                # keeps the Claude Code login when the container is recreated
     command: >-
-      prepare-database.sh
-      init.sh
-      restore-from-database.sh
-      set-user-preferences.sh
+      prepare-database.sh   
+      init.sh  
+      restore-from-database.sh 
+      set-user-preferences.sh 
       run-apache.sh
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost"]
@@ -96,32 +68,34 @@ services:
       timeout: 10s
       retries: 5
 
+
   phpmyadmin:
     image: phpmyadmin:5.2.3
-    ports: 
-      - "9090:80"
-    container_name: php-myadmin-container
-    networks: 
+    # no ports: reachable only through the password protected path /phpmyadmin/ of the webserver (see dante-mediawiki.conf)
+    networks:
       dante-network:
         aliases:
           - phpmyadmin.local
     environment:
       PMA_HOST: dante-mariadb-container
+      PMA_ABSOLUTE_URI: ${MW_SITE_SERVER}/phpmyadmin/    # public address, so that phpMyAdmin generates its links under /phpmyadmin/
     depends_on:
       - database
 
 
 networks:
   dante-network:
-    driver: bridge   # TODO testing only for nfs !
+    driver: bridge  
 
-volumes:
-  db-data:
-    name: ${DB_VOLUME_NAME:-dante-database-volume}
+volumes:                             # names depend on PROJECT, so each project has its own volumes
+  database:
+    name: ${PROJECT}-database
   files:
-    name: dante-files
+    name: ${PROJECT}-files
   backup:
-    name: dante-backup
+    name: ${PROJECT}-backup
+  claude:
+    name: ${PROJECT}-claude
 
 secrets:
   configuration:

@@ -14,6 +14,11 @@
 
 
 
+############ currently not in use
+
+exit 1
+
+
 
 ######## TODO:    TODO: this is only a one-wiki script which we should not use before including the arrays
 

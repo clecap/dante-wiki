@@ -1,14 +1,4 @@
-We are using these paths:
 
-
-$IP/dump     for local dumping, in DanteCommon
-
-
-
-
-
-
-Runtime code (these break if the wiki moves or is renamed):
 
 
 showEndpoint.js:9: LOADER_URL = '/wiki-dir/load.php?...' is a URL path. It could come from mw.config.get('wgScriptPath') or be injected server-side.

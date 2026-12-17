@@ -26,6 +26,7 @@ privacy and a full control over the flow of your ideas.
       <a href=""><img alt="GitHub closed issues" src="https://img.shields.io/github/issues-closed/clecap/dante-wiki?color=lightgreen"></a>&nbsp;
       <img alt="" src="https://img.shields.io/github/issues-pr/clecap/dante-wiki">
       <img alt="" src="https://img.shields.io/github/issues-pr-closed/clecap/dante-wiki?color=lightgreen"><br>
+      <a href="https://github.com/clecap/dante-wiki/tags"><img alt="Version" src="https://img.shields.io/github/v/tag/clecap/dante-wiki?filter=v*&sort=semver&label=version"></a>&nbsp;
       <a href=""><img alt="GitHub last commit" src="https://img.shields.io/github/last-commit/clecap/dante-wiki"></a>&nbsp;
       <a href=""><img alt="GitHub commit activity" src="https://img.shields.io/github/commit-activity/m/clecap/dante-wiki"></a>&nbsp;
       <a href=""><img alt="GitHub all releases" src="https://img.shields.io/github/downloads/clecap/dante-wiki/total"></a></td>
@@ -44,7 +45,7 @@ privacy and a full control over the flow of your ideas.
   <tr>
     <td><b><a href="https://hub.docker.com/u/clecap/dante-wiki" title="Go to dockerhub repository of dante-wiki">Docker</a></b></td>
     <td>
-      <a href=""><img alt="Docker Image Version" src="https://img.shields.io/docker/v/clecap/dante-wiki?sort=date&label=Pulls"></a>&nbsp;
+      <a href="https://hub.docker.com/r/clecap/dante-wiki/tags"><img alt="Docker Image Version" src="https://img.shields.io/docker/v/clecap/dante-wiki?sort=semver&label=docker"></a>&nbsp;
       <a href=""><img alt="Docker Image Pulls"   src="https://img.shields.io/docker/pulls/clecap/dante-wiki"></a>&nbsp;
       <a href=""><img alt="Docker Image Size"    src="https://img.shields.io/docker/image-size/clecap/dante-wiki?sort=date&label=Size"></a>&nbsp;
       <a href=""><img alt="Docker Image Stars"   src="https://img.shields.io/docker/stars/clecap/dante-wiki"></a>&nbsp;

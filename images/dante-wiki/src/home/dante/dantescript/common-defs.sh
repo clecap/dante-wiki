@@ -138,6 +138,19 @@ loadSecrets()
     for VAR in MY_DB_USER MY_DB_PASS MY_DB_I_USER MY_DB_I_PASS; do
       [ -n "${!VAR}" ] || { printf "${ERROR}*** common-defs.sh:loadSecrets: ${VAR} is empty or not set in configuration - EXITING${RESET}\n"; exit 1; }
     done
+    # the arrays of the wiki family need one entry per wiki, since the loops over one of them index the others by position
+    # same check as in bin/make-config.sh
+    local LEN COUNT="" REPORT="" SAME=yes
+    for VAR in MY_SITE_NAME_ARRAY MY_DB_NAME_ARRAY TARGET_ARRAY USER_DATA_SOURCE_ARRAY USER_DATA_SPECIFICATION_ARRAY; do
+      eval "LEN=\${#${VAR}[@]}"
+      REPORT="${REPORT}    ${VAR}: ${LEN} entries\n"
+      [ -n "${COUNT}" ] || COUNT="${LEN}"
+      [ "${LEN}" -eq "${COUNT}" ] || SAME=no
+    done
+    if [ "${SAME}" != yes ] || [ "${COUNT}" -eq 0 ]; then
+      printf "${ERROR}*** common-defs.sh:loadSecrets: the wiki family arrays in the configuration must be non-empty and of equal length - EXITING${RESET}\n${REPORT}"
+      exit 1
+    fi
   else
     printf "$ERROR*** common-defs.sh:loadSecrets could not find configuration file, EXITING $RESET\n"
     exit 1

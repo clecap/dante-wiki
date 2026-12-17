@@ -12,10 +12,6 @@ README file for ***generating a development environment***
 ##
 
 
-
-
-
-
 ## Workflow
 
 1. **Start a working instance as docker container** on your development machine.
