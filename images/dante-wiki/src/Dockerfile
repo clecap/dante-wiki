@@ -52,7 +52,7 @@ ARG RESET='\033[0m'
 # ==========================
 #  Stage 1: TeX Live builder
 # ==========================
-FROM debian:stable-20261123-slim@sha256:a64d9dbf633e2a2503afac76be521dc25d9b5765150b30d31a3914d4ae969cab AS texlive-ready
+FROM debian:stable-20261218-slim@sha256:09afc6087a444deec19abd798c3329eb75ced50e45e37455e4fe638ef4bc84db AS texlive-ready
 
 ##
 ## Take in parameters defined in global scope
@@ -268,7 +268,7 @@ RUN --mount=type=cache,id=texlive-iso,target=/cache,sharing=locked              
 # =============================
 #  Stage 2: Final runtime image
 # =============================
-FROM debian:stable-20261123-slim@sha256:a64d9dbf633e2a2503afac76be521dc25d9b5765150b30d31a3914d4ae969cab AS dante
+FROM debian:stable-20261218-slim@sha256:09afc6087a444deec19abd798c3329eb75ced50e45e37455e4fe638ef4bc84db AS dante
 
 # Copy only the installed TeX Live tree from the builder stage
 COPY --from=texlive-ready /usr/local/texlive /usr/local/texlive
